@@ -1,0 +1,14 @@
+# Local development environment.
+# Spark 3.5 needs Java 17 (not 21+) and Python 3.11 or older, so this env pins both
+# instead of relying on whatever the laptop has installed.
+#   conda env create -f environment.yml
+#   conda activate crisp
+name: crisp
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - openjdk=17
+  - pip
+  - pip:
+      - -r requirements.txt

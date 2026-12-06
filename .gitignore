@@ -1,0 +1,27 @@
+# Data never goes into git: raw files are ~0.5 GB per month.
+data/
+spark-warehouse/
+metastore_db/
+derby.log
+*.parquet
+
+# Python
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.venv/
+
+# Notebooks and OS
+.ipynb_checkpoints/
+.DS_Store
+
+# Terraform (Phase 4): state is per AWS account and must not be shared
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
+# Credentials
+.env
+.aws/

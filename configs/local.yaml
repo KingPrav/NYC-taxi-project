@@ -1,0 +1,30 @@
+# Laptop development: one pre-toll month and the same month one year later,
+# so seasonality does not leak into the comparison.
+env: local
+
+paths:
+  raw: data/raw          # data/raw/<service>/<tlc file name>.parquet
+  clean: data/clean      # partitioned by service / year / month
+  results: results       # small outputs that are committed to git
+
+services: [hvfhv, yellow]
+
+# A list of YYYY-MM months. "2023-01..2025-12" expands to a range.
+months: ["2024-03", "2025-03"]
+
+# Keep a random fraction of each raw file. Use 0.1 while writing code.
+sample_fraction: 1.0
+seed: 42
+
+# The Congestion Relief Zone toll started at midnight on Sunday, 5 January 2025.
+toll_start: "2025-01-05 00:00:00"
+
+cleaning:
+  max_duration_min: 180   # longer trips are mostly meters left running
+  max_speed_mph: 80       # GPS or timestamp errors
+  min_speed_mph: 1.0      # stuck meters; Midtown gridlock is still ~3-5 mph
+
+spark:
+  master: "local[*]"
+  driver_memory: "6g"
+  shuffle_partitions: 16

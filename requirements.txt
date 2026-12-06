@@ -1,0 +1,7 @@
+# Spark 3.5 matches Amazon EMR 7.x, so local runs behave like cluster runs.
+pyspark>=3.5.3,<3.6
+pyarrow>=15
+pandas>=2.0,<3
+pyyaml>=6
+requests>=2.31
+pytest>=8

@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "crisp"
+version = "0.1.0"
+description = "Congestion Relief Impact on Speeds and Patronage: NYC congestion toll analysis on Spark"
+# EMR 7.x ships Python 3.9, so the code must stay 3.9-compatible.
+requires-python = ">=3.9"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+crisp = ["reference/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
