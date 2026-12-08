@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import re
 from typing import Any, Iterable, List
 
@@ -26,8 +27,7 @@ def base_parser(description: str) -> argparse.ArgumentParser:
 
 
 def load_config(path: str, overrides: Iterable[str] = ()) -> dict:
-    with open(path) as f:
-        cfg = yaml.safe_load(f) or {}
+    cfg = _load_with_extends(path, seen=())
     for item in overrides:
         key, sep, raw = item.partition("=")
         if not sep or not key.strip():
@@ -68,6 +68,31 @@ def next_month(month: str) -> str:
 def _check_month(month: str) -> None:
     if not _MONTH.match(month):
         raise ValueError(f"month must be YYYY-MM, got {month!r}")
+
+
+def _load_with_extends(path: str, seen: tuple) -> dict:
+    """Read a YAML config. `extends: other.yaml` (relative to this file) loads that file
+    first and deep-merges this one on top, so variants only list what differs."""
+    real = os.path.realpath(path)
+    if real in seen:
+        raise ValueError(f"config extends itself: {' -> '.join(seen + (real,))}")
+    with open(path) as f:
+        cfg = yaml.safe_load(f) or {}
+    parent = cfg.pop("extends", None)
+    if not parent:
+        return cfg
+    base = _load_with_extends(os.path.join(os.path.dirname(path), parent), seen + (real,))
+    return _deep_merge(base, cfg)
+
+
+def _deep_merge(base: dict, top: dict) -> dict:
+    out = dict(base)
+    for key, value in top.items():
+        if isinstance(value, dict) and isinstance(out.get(key), dict):
+            out[key] = _deep_merge(out[key], value)
+        else:
+            out[key] = value
+    return out
 
 
 def _set_dotted(cfg: dict, key: str, value: Any) -> None:

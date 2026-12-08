@@ -52,9 +52,21 @@ values, for example `--set cleaning.max_speed_mph=70` or `--set months=[2023-01.
 Then train the pre-toll model and score trips:
 
 ```bash
-python -m crisp.train --config configs/local.yaml   # median, linear and GBT models
-python -m crisp.score --config configs/local.yaml   # travel-time gap per trip
+python -m crisp.train --config configs/local.yaml   # median, linear and GBT models + 80% intervals
+python -m crisp.score --config configs/local.yaml   # travel-time gap for every trip
+python -m crisp.did   --config configs/local.yaml   # difference-in-differences with bootstrap CIs
 ```
+
+The placebo test runs the same three commands with `configs/placebo_local.yaml`: it trains
+on March 2023 and pretends the toll started on 5 January 2024, a year with no toll, so
+its DiD should be close to zero. It needs March 2023 data first:
+
+```bash
+python -m crisp.download --config configs/placebo_local.yaml
+python -m crisp.clean    --config configs/placebo_local.yaml
+```
+
+A config can start with `extends: other.yaml` and list only what differs.
 
 ### Outputs
 
@@ -65,10 +77,13 @@ python -m crisp.score --config configs/local.yaml   # travel-time gap per trip
 - `models/<name>/`: the GBT and linear pipelines, zone-pair medians, held-out days.
 - `results/model/<name>_metrics.json`: RMSE, MAE, R² and MAPE of all three models on
   held-out days, GBT feature importance.
-- `data/scored/`: every scored trip with `pred_min`, `gap_min` and `gap_pct`
-  (negative = faster than the pre-toll model expected).
+- `data/scored/<name>/cells/`: day-level sums of the scored trips (by service, date,
+  period, toll status, pickup zone and hour). All summaries and the DiD come from these.
+  Set `model.write_trips: true` to also keep every scored trip (about 1.3 GB a month pair).
 - `results/gaps/<name>_summary.csv` and `<name>_zone_hour.csv`: average gap by
-  service, month, period and toll status, and by pickup zone and hour.
+  service, month, period and toll status, and by pickup zone and hour, plus the share of
+  trips faster than their 80% prediction interval (about 10% when nothing changed).
+- `results/did/<name>_did.csv`: DiD estimate, 95% CI, p-value, and the four group gaps.
 
 ### How the model works
 
@@ -78,6 +93,11 @@ hour, day of week, company, log distance, and the median log duration of the zon
 whole days, so trips from the same day never appear on both sides. The gap of a trip is
 `exp(actual_log − predicted_log) − 1`; group averages use the mean of the log gap, which
 is a geometric mean and robust to a few extreme trips.
+
+Prediction intervals are split-conformal: residual quantiles on calibration days (held
+out from training) per service × distance band give each trip an 80% range, checked on
+separate test days. DiD compares the gap of toll-zone trips with all other trips before
+and after the event; its confidence intervals resample whole days.
 
 ## Tests
 
@@ -90,7 +110,7 @@ The tests build tiny synthetic TLC files, so they run offline in under a minute.
 ## Layout
 
 ```
-configs/            run settings: local.yaml, emr.example.yaml
+configs/            run settings: local.yaml, placebo_local.yaml, emr.example.yaml
 docs/PHASES.md      build plan and decisions to review
 src/crisp/
   config.py         YAML config, --set overrides, month ranges
@@ -102,7 +122,9 @@ src/crisp/
   clean.py          cleaning, toll labels, quality report
   features.py       day-based split, zone-pair medians, feature columns
   train.py          median / linear / GBT models and their metrics
-  score.py          travel-time gap per trip and summary tables
+  conformal.py      split-conformal 80% prediction intervals
+  score.py          travel-time gap per trip, day-level cells, summary tables
+  did.py            difference-in-differences with day-clustered bootstrap
   reference/        bundled zone CSVs
 tests/              synthetic-data tests
 ```

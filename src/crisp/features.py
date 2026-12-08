@@ -43,11 +43,16 @@ def add_basic_features(df: DataFrame) -> DataFrame:
     return df.withColumn(LABEL, F.log("duration_min")).withColumn("log_miles", F.log("trip_miles"))
 
 
-def split_by_day(df: DataFrame, test_fraction: float, seed: int) -> DataFrame:
-    """Add is_test: whole days go to the test set, so correlated same-day trips never
-    sit on both sides of the split (a random row split would leak and flatter R²)."""
+def split_by_day(df: DataFrame, test_fraction: float, seed: int, calib_fraction: float = 0.0) -> DataFrame:
+    """Add is_test and is_calib. Whole days go to each set, so correlated same-day trips
+    never sit on both sides of a split (a random row split would leak and flatter R²).
+    Calibration days are used only to size the prediction intervals."""
     bucket = F.abs(F.hash(F.col("pickup_date").cast("string"), F.lit(seed))) % 1000
-    return df.withColumn("is_test", bucket < int(round(test_fraction * 1000)))
+    test_cut = int(round(test_fraction * 1000))
+    calib_cut = test_cut + int(round(calib_fraction * 1000))
+    return df.withColumn("is_test", bucket < test_cut).withColumn(
+        "is_calib", (bucket >= test_cut) & (bucket < calib_cut)
+    )
 
 
 @dataclass

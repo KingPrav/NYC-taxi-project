@@ -34,7 +34,10 @@ model:
   score_months: ["2024-03", "2025-03"]
   train_fraction: 0.1     # random share of pre-toll trips used for training
   test_fraction: 0.2      # share of *days* held out for evaluation
+  calib_fraction: 0.15    # share of *days* held out to calibrate prediction intervals
+  interval_alpha: 0.2     # 0.2 -> 80% prediction intervals
   min_group_trips: 5      # zone-pair medians need at least this many trips
+  write_trips: false      # per-trip scored output (~1.3 GB per month pair); summaries are always written
   gbt:
     maxDepth: 6
     maxIter: 50
@@ -48,6 +51,12 @@ model:
   tune_grid:
     maxDepth: [5, 7]
     maxIter: [40, 80]
+
+analysis:
+  # Start of the "after" period for gaps and difference-in-differences.
+  # Defaults to toll_start; the placebo config moves it one year earlier.
+  event_start: "2025-01-05 00:00:00"
+  bootstrap_reps: 1000    # day-clustered bootstrap for the DiD confidence intervals
 
 spark:
   master: "local[*]"

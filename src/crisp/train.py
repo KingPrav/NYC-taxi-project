@@ -28,6 +28,7 @@ from pyspark.ml.tuning import ParamGridBuilder, TrainValidationSplit
 from pyspark.sql import DataFrame
 from pyspark.sql import functions as F
 
+from crisp import conformal
 from crisp.config import base_parser, load_config
 from crisp.features import (
     CATEGORICAL,
@@ -147,9 +148,12 @@ def run(spark, cfg: dict) -> dict:
     fraction = float(model_cfg.get("train_fraction", 1.0))
     if fraction < 1.0:
         trips = trips.sample(False, fraction, seed)
-    trips = split_by_day(add_basic_features(trips), model_cfg["test_fraction"], seed)
+    trips = split_by_day(
+        add_basic_features(trips), model_cfg["test_fraction"], seed, model_cfg.get("calib_fraction", 0.15)
+    )
 
-    train_raw = trips.where(~F.col("is_test"))
+    train_raw = trips.where(~F.col("is_test") & ~F.col("is_calib"))
+    calib_raw = trips.where(F.col("is_calib"))
     test_raw = trips.where(F.col("is_test"))
     test_days = sorted(str(r[0]) for r in test_raw.select("pickup_date").distinct().collect())
     if not test_days:
@@ -189,6 +193,18 @@ def run(spark, cfg: dict) -> dict:
     metrics["gbt"]["train_r2_log"] = evaluate(gbt.transform(train), smear["gbt"])["r2_log"]
     print(f"[gbt] test {fmt(metrics['gbt'])}")
 
+    # 4. Prediction intervals, sized on calibration days, checked on test days.
+    alpha = float(model_cfg.get("interval_alpha", 0.2))
+    conf = conformal.fit(gbt.transform(stats.apply(calib_raw)), alpha)
+    with_interval = conformal.apply(gbt.transform(test), conf)
+    interval = {"target_coverage": 1 - alpha, "overall": conformal.coverage(with_interval)}
+    for service in sorted(r[0] for r in test.select("service").distinct().collect()):
+        interval[service] = conformal.coverage(with_interval.where(F.col("service") == service))
+    print(
+        f"[interval] {100 * (1 - alpha):.0f}% intervals cover {100 * interval['overall']['inside']:.1f}% "
+        f"of test trips ({conf['n_calib']:,} calibration trips)"
+    )
+
     importances = gbt.stages[-1].featureImportances.toArray().tolist()
     feature_names = CATEGORICAL + CONTINUOUS
     name = model_cfg["name"]
@@ -200,6 +216,7 @@ def run(spark, cfg: dict) -> dict:
         "test_days": test_days,
         "gbt_params": gbt_params,
         "metrics": metrics,
+        "prediction_interval": interval,
         "gbt_rmse_min_vs_median_pct": round(100 * (1 - metrics["gbt"]["rmse_min"] / metrics["median"]["rmse_min"]), 2),
         "gbt_feature_importance": dict(sorted(zip(feature_names, importances), key=lambda kv: -kv[1])),
         "seconds": round(time.time() - start, 1),
@@ -219,7 +236,9 @@ def run(spark, cfg: dict) -> dict:
             "train_months": model_cfg["train_months"],
             "test_fraction": model_cfg["test_fraction"],
             "seed": seed,
+            "calib_fraction": model_cfg.get("calib_fraction", 0.15),
             "test_days": test_days,
+            "conformal": conf,
         },
     )
     write_json(spark, results_path(cfg, "model", f"{name}_metrics.json"), summary)

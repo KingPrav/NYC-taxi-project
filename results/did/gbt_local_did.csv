@@ -1,0 +1,4 @@
+model,service,post,did_log,did_pct,ci_low_pct,ci_high_pct,p_value,treated_pre_gap_pct,treated_post_gap_pct,control_pre_gap_pct,control_post_gap_pct,pre_days,post_days,treated_trips,control_trips,few_days_warning
+gbt_local,hvfhv,2025-03,-0.04454,-4.356,-5.672,-2.869,0.0,-0.103,-4.297,-0.613,-0.449,6,31,7749243,15765623,True
+gbt_local,yellow,2025-03,-0.034034,-3.346,-5.657,-1.089,0.0,-1.652,-3.468,-1.824,-0.301,6,31,3231265,1189481,True
+gbt_local,all,2025-03,-0.038619,-3.788,-5.296,-2.188,0.0,-0.516,-4.049,-0.683,-0.438,6,31,10980508,16955104,True

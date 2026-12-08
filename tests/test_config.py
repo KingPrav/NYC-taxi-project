@@ -37,3 +37,18 @@ def test_crz_has_38_manhattan_zones_below_60th_street():
     assert all(lookup[i][0] == "Manhattan" for i in ids)
     assert {161, 230, 231} <= ids          # Midtown Center, Times Sq, TriBeCa
     assert not {7, 138, 236, 237} & ids    # Astoria, LaGuardia, Upper East Side
+
+
+def test_extends_deep_merges_the_parent(tmp_path):
+    (tmp_path / "base.yaml").write_text("months: ['2024-03']\nmodel:\n  name: a\n  gbt: {maxDepth: 6}\n")
+    (tmp_path / "child.yaml").write_text("extends: base.yaml\nmodel:\n  name: b\n")
+    cfg = load_config(str(tmp_path / "child.yaml"))
+    assert cfg["model"] == {"name": "b", "gbt": {"maxDepth": 6}}
+    assert cfg["months"] == ["2024-03"]
+
+
+def test_placebo_config_moves_the_event_one_year_early():
+    cfg = load_config("configs/placebo_local.yaml")
+    assert cfg["analysis"]["event_start"].startswith("2024-01-05")
+    assert cfg["model"]["train_months"] == ["2023-03"]
+    assert cfg["model"]["gbt"]["maxBins"] == 300   # inherited from local.yaml

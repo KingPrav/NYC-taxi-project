@@ -6,8 +6,8 @@ direction before the next one. Cloud spending starts only in Phase 4.
 | Phase | What it delivers | Runs on | Status |
 |---|---|---|---|
 | 1. Data foundation | Repo layout, config, TLC downloader, cleaning job with named rules, CRZ toll labels, per-month data-quality reports, tests | Laptop | Done |
-| 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | **In review** |
-| 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | Planned |
+| 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | Done |
+| 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | **In review** |
 | 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | Planned |
 | 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | Planned |
 | 6. Results | Zone-level effects (causal forest, optional), choropleth maps, final report figures | Laptop | Planned |
@@ -44,3 +44,25 @@ direction before the next one. Cloud spending starts only in Phase 4.
 6. **The 2024 vs 2025 gap here is a first look, not the result.** It compares one month
    with one month and has no confidence interval. Phase 3 adds the 2023→2024 placebo,
    difference-in-differences and intervals.
+
+## Phase 3 decisions to review
+
+1. **Treated = trips touching the toll zone, control = all other trips.** Control trips
+   can still be affected (spillover: e.g. traffic diverted to the Upper East Side). That
+   would bias the DiD towards zero, so the estimate is conservative.
+2. **DiD on model gaps, not raw durations.** The gap already adjusts for route, distance,
+   hour, day of week and company, so changes in *which* trips people take do not show up
+   as speed changes.
+3. **Day-clustered bootstrap.** Days are resampled, not trips, because trips on the same
+   day share weather and events. With fewer than 20 days on either side the intervals are
+   flagged as likely too narrow, which is the case for the local one-month runs: their
+   intervals are indicative only; the cloud run (years of days) gives the real ones.
+4. **Event study by month.** With several post months, DiD is reported per month and
+   pooled. Pre-event months as "leads" (a pre-trend check) come with the multi-month cloud
+   run, where there is more than one pre month to compare.
+5. **Conformal intervals per service × distance band** (<1, 1–3, 3–7, 7+ miles), 80% by
+   default, sized on calibration days (15% of days) and checked on test days.
+6. **Placebo = same pipeline, event moved to 5 Jan 2024**, trained on March 2023 and
+   scored on March 2024. Configured in `configs/placebo_local.yaml`.
+7. **Per-trip output is off locally** (`write_trips: false`) to save about 1.3 GB per run;
+   the day-level cells keep everything the summaries and DiD need.
