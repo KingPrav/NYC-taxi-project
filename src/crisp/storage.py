@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+from typing import Any, Optional
 
-from pyspark.sql import SparkSession
+from pyspark.sql import DataFrame, SparkSession
+from pyspark.sql import functions as F
 
-from crisp.schema import FILE_PREFIX
+from crisp.schema import FILE_PREFIX, PARTITION_COLUMNS
 
 
 def tlc_file_name(service: str, month: str) -> str:
@@ -21,6 +22,40 @@ def raw_path(cfg: dict, service: str, month: str) -> str:
 
 def clean_root(cfg: dict) -> str:
     return cfg["paths"]["clean"].rstrip("/")
+
+
+def clean_table(cfg: dict) -> Optional[str]:
+    """Catalog name of the clean Iceberg table (e.g. glue.crisp.trips), or None for
+    plain Parquet under paths.clean. Local runs use Parquet; EMR runs use Iceberg."""
+    return (cfg.get("paths") or {}).get("clean_table") or None
+
+
+def read_clean(spark: SparkSession, cfg: dict) -> DataFrame:
+    table = clean_table(cfg)
+    return spark.table(table) if table else spark.read.parquet(clean_root(cfg))
+
+
+def write_clean(spark: SparkSession, df: DataFrame, cfg: dict) -> None:
+    """Write cleaned trips, replacing only the service/year/month partitions in df.
+
+    Parquet relies on dynamic partition overwrite (set in get_spark); Iceberg's
+    overwritePartitions does the same in one atomic commit, so a failed month never
+    leaves a half-written partition behind.
+    """
+    table = clean_table(cfg)
+    if not table:
+        df.write.mode("overwrite").partitionBy(*PARTITION_COLUMNS).parquet(clean_root(cfg))
+    elif spark.catalog.tableExists(table):
+        df.writeTo(table).overwritePartitions()
+    else:
+        (
+            df.writeTo(table)
+            .using("iceberg")
+            .partitionedBy(*[F.col(c) for c in PARTITION_COLUMNS])
+            .tableProperty("format-version", "2")
+            .tableProperty("write.parquet.compression-codec", "zstd")
+            .create()
+        )
 
 
 def results_path(cfg: dict, *parts: str) -> str:

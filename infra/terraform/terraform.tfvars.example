@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (git-ignored) in each Learner Lab account.
+name = "pe"          # Account A: pe, Account B: as
+# emr_core_count = 2
+# enable_monthly_schedule = false

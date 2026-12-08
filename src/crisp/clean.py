@@ -33,7 +33,7 @@ from pyspark.sql import functions as F
 from crisp import schema
 from crisp.config import base_parser, load_config, next_month
 from crisp.spark import get_spark
-from crisp.storage import clean_root, path_exists, raw_path, results_path, write_json
+from crisp.storage import path_exists, raw_path, read_clean, results_path, write_clean, write_json
 from crisp.zones import crz_zone_ids
 
 
@@ -166,7 +166,7 @@ def quality_report(flagged: DataFrame, service: str, month: str) -> dict:
 def label_summary(spark: SparkSession, cfg: dict, service: str, month: str) -> dict:
     """Shares of written trips by toll label: a quick check the labels look sensible."""
     year, mon = int(month[:4]), int(month[5:7])
-    df = spark.read.parquet(clean_root(cfg)).where(
+    df = read_clean(spark, cfg).where(
         (F.col("service") == service) & (F.col("year") == year) & (F.col("month") == mon)
     )
     row = df.agg(
@@ -195,7 +195,7 @@ def clean_month(spark: SparkSession, cfg: dict, service: str, month: str, crz_id
 
     flagged, clean = clean_frame(raw, service, month, cfg, crz_ids)
     report = quality_report(flagged, service, month)
-    clean.write.mode("overwrite").partitionBy(*schema.PARTITION_COLUMNS).parquet(clean_root(cfg))
+    write_clean(spark, clean, cfg)
 
     report["labels"] = label_summary(spark, cfg, service, month)
     report["sample_fraction"] = fraction

@@ -1,0 +1,68 @@
+# Full cloud run on EMR (Phase 4). This file is a template: Terraform fills in
+# ${bucket} and ${glue_database} and uploads it to s3://<bucket>/code/configs/emr.yaml.
+# Same design as local.yaml at full scale: learn "normal" from 2023, compare all of
+# 2024 (before) with all of 2025 (after). Placebo: configs/emr_placebo.yaml.
+env: emr
+
+paths:
+  raw: s3://${bucket}/raw
+  # Clean trips live in an Iceberg table registered in the Glue catalog.
+  # paths.clean is unused while clean_table is set.
+  clean: s3://${bucket}/clean
+  clean_table: glue.${glue_database}.trips
+  results: s3://${bucket}/results
+  models: s3://${bucket}/models
+  scored: s3://${bucket}/scored
+
+services: [hvfhv, yellow]
+months: ["2023-01..2025-12"]
+
+sample_fraction: 1.0
+seed: 42
+toll_start: "2025-01-05 00:00:00"
+
+cleaning:
+  max_duration_min: 180
+  max_speed_mph: 80
+  min_speed_mph: 1.0
+
+model:
+  name: gbt_emr
+  train_months: ["2023-01..2023-12"]
+  score_months: ["2024-01..2025-12"]
+  # 3% of 2023 is ~8M trips before held-out days: plenty for the GBT and fits the
+  # default 3 x m5.xlarge cluster. Phase 5 measures what more data and workers buy.
+  train_fraction: 0.03
+  test_fraction: 0.2
+  calib_fraction: 0.15
+  interval_alpha: 0.2
+  min_group_trips: 5
+  write_trips: false
+  gbt:
+    maxDepth: 6
+    maxIter: 50
+    stepSize: 0.1
+    subsamplingRate: 0.8
+    maxBins: 300
+  linear:
+    regParam: 0.001
+  tune: false
+  tune_fraction: 0.005
+  tune_grid:
+    maxDepth: [5, 7]
+    maxIter: [40, 80]
+
+analysis:
+  event_start: "2025-01-05 00:00:00"
+  bootstrap_reps: 1000
+
+# EMR sets master and memory (maximizeResourceAllocation). These add Iceberg with
+# the Glue catalog; the cluster's iceberg-defaults classification supplies the jars.
+spark:
+  shuffle_partitions: 200
+  conf:
+    spark.sql.extensions: org.apache.iceberg.spark.extensions.IcebergSparkSessionExtensions
+    spark.sql.catalog.glue: org.apache.iceberg.spark.SparkCatalog
+    spark.sql.catalog.glue.catalog-impl: org.apache.iceberg.aws.glue.GlueCatalog
+    spark.sql.catalog.glue.io-impl: org.apache.iceberg.aws.s3.S3FileIO
+    spark.sql.catalog.glue.warehouse: s3://${bucket}/warehouse

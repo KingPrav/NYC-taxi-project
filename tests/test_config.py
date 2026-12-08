@@ -50,5 +50,24 @@ def test_extends_deep_merges_the_parent(tmp_path):
 def test_placebo_config_moves_the_event_one_year_early():
     cfg = load_config("configs/placebo_local.yaml")
     assert cfg["analysis"]["event_start"].startswith("2024-01-05")
-    assert cfg["model"]["train_months"] == ["2023-03"]
+    assert cfg["model"]["train_months"] == ["2022-03"]
     assert cfg["model"]["gbt"]["maxBins"] == 300   # inherited from local.yaml
+
+
+def test_before_period_is_never_a_training_month():
+    # A training month can only be scored on its few held-out days, which makes
+    # the DiD baseline too thin (Phase 3 placebo). Keep the before period unseen.
+    for path in ("configs/local.yaml", "configs/placebo_local.yaml", "configs/emr.yaml", "configs/emr_placebo.yaml"):
+        model = load_config(path)["model"]
+        assert not set(model["train_months"]) & set(model["score_months"]), path
+
+
+def test_emr_configs_read_the_iceberg_table_and_split_the_years():
+    main = load_config("configs/emr.yaml")
+    placebo = load_config("configs/emr_placebo.yaml")
+    assert main["paths"]["clean_table"].startswith("glue.")
+    assert main["months"][0] == "2023-01" and main["months"][-1] == "2025-12"
+    assert placebo["paths"] == main["paths"]          # inherited
+    assert len(main["model"]["train_months"]) == 12      # ranges are expanded
+    assert placebo["model"]["score_months"][-1] == "2024-12"
+    assert placebo["analysis"]["event_start"].startswith("2024-01-05")

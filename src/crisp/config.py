@@ -34,6 +34,11 @@ def load_config(path: str, overrides: Iterable[str] = ()) -> dict:
             raise ValueError(f"override must look like key=value, got {item!r}")
         _set_dotted(cfg, key.strip(), yaml.safe_load(raw))
     cfg["months"] = expand_months(cfg.get("months", []))
+    model = cfg.get("model")
+    if isinstance(model, dict):
+        for key in ("train_months", "score_months"):
+            if key in model:
+                model[key] = expand_months(model[key])
     return cfg
 
 
@@ -70,18 +75,34 @@ def _check_month(month: str) -> None:
         raise ValueError(f"month must be YYYY-MM, got {month!r}")
 
 
+def _read_config_text(path: str) -> str:
+    """Local file, or s3://bucket/key for EMR steps (boto3 is on every EMR node)."""
+    if path.startswith("s3://"):
+        import boto3
+
+        bucket, _, key = path[len("s3://"):].partition("/")
+        return boto3.client("s3").get_object(Bucket=bucket, Key=key)["Body"].read().decode("utf-8")
+    with open(path) as f:
+        return f.read()
+
+
+def _sibling(path: str, name: str) -> str:
+    if path.startswith("s3://"):
+        return f"{path.rsplit('/', 1)[0]}/{name}"
+    return os.path.join(os.path.dirname(path), name)
+
+
 def _load_with_extends(path: str, seen: tuple) -> dict:
     """Read a YAML config. `extends: other.yaml` (relative to this file) loads that file
     first and deep-merges this one on top, so variants only list what differs."""
-    real = os.path.realpath(path)
+    real = path if path.startswith("s3://") else os.path.realpath(path)
     if real in seen:
         raise ValueError(f"config extends itself: {' -> '.join(seen + (real,))}")
-    with open(path) as f:
-        cfg = yaml.safe_load(f) or {}
+    cfg = yaml.safe_load(_read_config_text(path)) or {}
     parent = cfg.pop("extends", None)
     if not parent:
         return cfg
-    base = _load_with_extends(os.path.join(os.path.dirname(path), parent), seen + (real,))
+    base = _load_with_extends(_sibling(path, parent), seen + (real,))
     return _deep_merge(base, cfg)
 
 

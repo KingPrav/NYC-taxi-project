@@ -57,9 +57,11 @@ python -m crisp.score --config configs/local.yaml   # travel-time gap for every 
 python -m crisp.did   --config configs/local.yaml   # difference-in-differences with bootstrap CIs
 ```
 
-The placebo test runs the same three commands with `configs/placebo_local.yaml`: it trains
-on March 2023 and pretends the toll started on 5 January 2024, a year with no toll, so
-its DiD should be close to zero. It needs March 2023 data first:
+The main run trains on March 2023, then compares all of March 2024 ("before") with March
+2025 ("after"). The placebo test runs the same three commands with
+`configs/placebo_local.yaml`: it trains on March 2022, compares March 2023 with March 2024,
+and pretends the toll started on 5 January 2024, a year with no toll, so its DiD should be
+close to zero. It needs March 2022 data first:
 
 ```bash
 python -m crisp.download --config configs/placebo_local.yaml
@@ -99,10 +101,18 @@ out from training) per service × distance band give each trip an 80% range, che
 separate test days. DiD compares the gap of toll-zone trips with all other trips before
 and after the event; its confidence intervals resample whole days.
 
+## Running in AWS
+
+The same jobs run on a transient EMR cluster, orchestrated by Step Functions, with the
+clean table in Iceberg (Glue catalog) and ingestion by Lambda. Terraform in
+`infra/terraform/` builds it in a Learner Lab account. See [docs/CLOUD.md](docs/CLOUD.md)
+for deployment, run commands and cost.
+
 ## Tests
 
 ```bash
 python -m pytest -q
+CRISP_ICEBERG_TEST=1 python -m pytest -q tests/test_iceberg.py   # Iceberg path; downloads the jar once
 ```
 
 The tests build tiny synthetic TLC files, so they run offline in under a minute.
@@ -110,13 +120,18 @@ The tests build tiny synthetic TLC files, so they run offline in under a minute.
 ## Layout
 
 ```
-configs/            run settings: local.yaml, placebo_local.yaml, emr.example.yaml
+configs/            run settings: local.yaml, placebo_local.yaml, emr.yaml (Terraform template), emr_placebo.yaml
 docs/PHASES.md      build plan and decisions to review
+docs/CLOUD.md       AWS deployment, runs and cost
+emr/                EMR step entry point and bootstrap action
+infra/lambda/       ingestion Lambda (plan runs, stream TLC files into S3)
+infra/terraform/    S3, Glue, Lambda, EventBridge, Step Functions (EMR is created per run)
+scripts/package.sh  builds dist/crisp.zip for spark-submit
 src/crisp/
   config.py         YAML config, --set overrides, month ranges
   spark.py          SparkSession settings shared by laptop and EMR
   schema.py         TLC file names, raw column mapping, clean columns
-  storage.py        local / S3 paths and small JSON reports
+  storage.py        local / S3 paths, clean table (Parquet or Iceberg), small reports
   zones.py          toll-zone and zone-lookup reference data
   download.py       TLC monthly file downloader
   clean.py          cleaning, toll labels, quality report

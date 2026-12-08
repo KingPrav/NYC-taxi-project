@@ -7,8 +7,8 @@ direction before the next one. Cloud spending starts only in Phase 4.
 |---|---|---|---|
 | 1. Data foundation | Repo layout, config, TLC downloader, cleaning job with named rules, CRZ toll labels, per-month data-quality reports, tests | Laptop | Done |
 | 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | Done |
-| 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | **In review** |
-| 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | Planned |
+| 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | Done |
+| 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | **Built, ready to deploy** |
 | 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | Planned |
 | 6. Results | Zone-level effects (causal forest, optional), choropleth maps, final report figures | Laptop | Planned |
 
@@ -62,7 +62,44 @@ direction before the next one. Cloud spending starts only in Phase 4.
    run, where there is more than one pre month to compare.
 5. **Conformal intervals per service × distance band** (<1, 1–3, 3–7, 7+ miles), 80% by
    default, sized on calibration days (15% of days) and checked on test days.
-6. **Placebo = same pipeline, event moved to 5 Jan 2024**, trained on March 2023 and
-   scored on March 2024. Configured in `configs/placebo_local.yaml`.
+6. **Placebo = same pipeline shifted back one year**, event on 5 Jan 2024: trained on
+   March 2022, before = March 2023, after = March 2024. Configured in
+   `configs/placebo_local.yaml`.
 7. **Per-trip output is off locally** (`write_trips: false`) to save about 1.3 GB per run;
    the day-level cells keep everything the summaries and DiD need.
+8. **The model trains on the year before the "before" period** (revised after the first
+   placebo). The first version trained on the before month itself, so only its 6–12
+   held-out days could be the baseline. That placebo found a false +2.3% (CI excluding
+   zero): a handful of unusual days moved the whole comparison. Now every day of the
+   before period is unseen and counts: locally train March 2023, before March 2024, after
+   March 2025; in the cloud, train 2023, before 2024, after 2025 (placebo: train 2023 H1,
+   before 2023 H2, after 2024). A config test keeps training and scored months apart.
+   Local result (31 days each side): main DiD −3.47% [−4.57, −2.25] (Uber/Lyft −4.11%);
+   placebo +1.44% [+0.24, +2.66] (Uber/Lyft +1.07% [−0.05, +2.22]). The placebo is now
+   inside the ±2% target but not exactly zero: toll-zone trips seem to drift ~1–2% slower
+   per year relative to the rest. The cloud run's monthly event study (12 pre months)
+   tests that pre-trend directly; if it holds, the toll estimate is net of it.
+
+## Phase 4 decisions to review
+
+1. **Same code locally and on EMR.** Each EMR step runs the same module as the laptop
+   (`emr/run_job.py crisp.clean --config s3://.../emr.yaml`), shipped as `crisp.zip`.
+   Configs can live in S3 and `extends:` resolves there too.
+2. **Iceberg only for the clean table**, behind `paths.clean_table`. It gives atomic
+   per-month overwrites, schema tracking and a Glue-catalogued table Athena can query.
+   Models, cells and results stay plain files: they are small and rewritten whole.
+   Local runs keep Parquet; `tests/test_iceberg.py` checks the Iceberg path locally.
+3. **Transient EMR cluster per run**, created and terminated by Step Functions, plus a
+   30-minute idle auto-termination as a backstop. No cluster is ever left running.
+4. **The Plan Lambda builds the EMR step list.** The state machine stays generic and the
+   logic (which months, which jobs, placebo or not) is plain Python with unit tests.
+5. **Ingestion streams CloudFront → S3** in a multipart upload, so the 0.5 GB files never
+   touch Lambda's disk, and skips files already in S3 with the right size.
+6. **Monthly schedule exists but is off** (`enable_monthly_schedule`). In auto mode it
+   ingests newly published months, cleans only those and extends the "after" period.
+7. **Learner Lab roles are reused** (`LabRole`, `EMR_DefaultRole`, `EMR_EC2_DefaultRole`);
+   Terraform creates no IAM. Each account has its own bucket (`crisp-<name>-<account id>`)
+   and its own local Terraform state.
+8. **Cloud design matches the revised local one:** train on 2023 (3% sample), before =
+   all of 2024, after = all of 2025; placebo trains on 2023 H1, before = 2023 H2,
+   after = 2024 with the event on 5 January 2024.

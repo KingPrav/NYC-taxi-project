@@ -24,19 +24,19 @@ CATEGORICAL = ["pu_zone", "do_zone", "hour", "dow", "company_idx"]
 CONTINUOUS = ["log_miles", "pair_med_log", "baseline_log"]
 
 
-def load_months(spark, root: str, months: List[str]) -> DataFrame:
-    """Rows of a service/year/month partitioned table for the given YYYY-MM months.
-    Filtering on partition columns means Spark only opens those months' folders."""
+def month_filter(months: List[str]):
+    """Condition selecting the given YYYY-MM months. It filters on partition columns,
+    so Spark (Parquet folders or Iceberg manifests) only opens those months."""
     cond = F.lit(False)
     for m in months:
         cond = cond | ((F.col("year") == int(m[:4])) & (F.col("month") == int(m[5:7])))
-    return spark.read.parquet(root).where(cond)
+    return cond
 
 
 def load_clean(spark, cfg: dict, months: List[str]) -> DataFrame:
-    from crisp.storage import clean_root
+    from crisp.storage import read_clean
 
-    return load_months(spark, clean_root(cfg), months)
+    return read_clean(spark, cfg).where(month_filter(months))
 
 
 def add_basic_features(df: DataFrame) -> DataFrame:
