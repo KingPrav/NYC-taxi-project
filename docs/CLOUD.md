@@ -54,12 +54,21 @@ aws stepfunctions start-execution --state-machine-arn "$(terraform output -raw s
 ```
 
 Then the full run: backfill 2023-01..2025-12, clean, train on 2023, score 2024-2025,
-DiD, plus the placebo (`terraform output start_full_run` prints the command):
+DiD, plus the placebo. In one go it takes an estimated 3–4 hours, close to the 4-hour
+Learner Lab session, so run it in two parts. Start each in a fresh session and wait
+for the first to succeed before starting the second:
 
 ```bash
+# Part 1: ingest and clean all 36 months into the Iceberg table (~1.5-2 h)
 aws stepfunctions start-execution --state-machine-arn "$(terraform output -raw state_machine_arn)" \
-  --input '{"mode":"full","months":["2023-01..2025-12"],"placebo":true}'
+  --input '{"mode":"full","months":["2023-01..2025-12"],"jobs":["clean"]}'
+
+# Part 2: train, score, DiD and the placebo (~1.5-2 h); files are already in S3
+aws stepfunctions start-execution --state-machine-arn "$(terraform output -raw state_machine_arn)" \
+  --input '{"mode":"full","months":["2023-01..2025-12"],"jobs":["train","score","did"],"placebo":true}'
 ```
+
+(`terraform output start_full_run` prints the single-run version.)
 
 Watch it in the Step Functions console (each EMR step links to its logs). Fetch results:
 

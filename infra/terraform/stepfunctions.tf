@@ -21,13 +21,13 @@ locals {
     StartAt = "Plan"
     States = {
       Plan = {
-        Type       = "Task"
-        Resource   = "arn:aws:states:::lambda:invoke"
-        Parameters = { FunctionName = aws_lambda_function.ingest.arn, "Payload.$" = "$" }
+        Type           = "Task"
+        Resource       = "arn:aws:states:::lambda:invoke"
+        Parameters     = { FunctionName = aws_lambda_function.ingest.arn, "Payload.$" = "$" }
         ResultSelector = { "items.$" = "$.Payload.items", "steps.$" = "$.Payload.steps", "run_emr.$" = "$.Payload.run_emr", "cluster.$" = "$.Payload.cluster" }
-        ResultPath = "$.plan"
-        Retry      = local.lambda_retry
-        Next       = "Ingest"
+        ResultPath     = "$.plan"
+        Retry          = local.lambda_retry
+        Next           = "Ingest"
       }
 
       Ingest = {
