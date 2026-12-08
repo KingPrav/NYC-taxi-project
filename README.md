@@ -49,12 +49,35 @@ python -m crisp.clean --config configs/local.yaml --set sample_fraction=0.1
 Any config value can be overridden with `--set key=value`; dotted keys reach nested
 values, for example `--set cleaning.max_speed_mph=70` or `--set months=[2023-01..2023-06]`.
 
+Then train the pre-toll model and score trips:
+
+```bash
+python -m crisp.train --config configs/local.yaml   # median, linear and GBT models
+python -m crisp.score --config configs/local.yaml   # travel-time gap per trip
+```
+
 ### Outputs
 
 - `data/clean/service=<s>/year=<y>/month=<m>/`: cleaned trips with toll labels
   (columns listed in `src/crisp/schema.py`). Re-running a month replaces only that month.
 - `results/quality/<service>_<month>.json`: rows read, kept and dropped, how many trips
   each cleaning rule caught, and the share of trips touching the toll zone.
+- `models/<name>/`: the GBT and linear pipelines, zone-pair medians, held-out days.
+- `results/model/<name>_metrics.json`: RMSE, MAE, R² and MAPE of all three models on
+  held-out days, GBT feature importance.
+- `data/scored/`: every scored trip with `pred_min`, `gap_min` and `gap_pct`
+  (negative = faster than the pre-toll model expected).
+- `results/gaps/<name>_summary.csv` and `<name>_zone_hour.csv`: average gap by
+  service, month, period and toll status, and by pickup zone and hour.
+
+### How the model works
+
+The target is log(trip minutes); features are pickup and drop-off zone (categorical),
+hour, day of week, company, log distance, and the median log duration of the zone pair
+(and zone pair × hour) in training. Training uses pre-toll trips only and holds out
+whole days, so trips from the same day never appear on both sides. The gap of a trip is
+`exp(actual_log − predicted_log) − 1`; group averages use the mean of the log gap, which
+is a geometric mean and robust to a few extreme trips.
 
 ## Tests
 
@@ -77,6 +100,9 @@ src/crisp/
   zones.py          toll-zone and zone-lookup reference data
   download.py       TLC monthly file downloader
   clean.py          cleaning, toll labels, quality report
+  features.py       day-based split, zone-pair medians, feature columns
+  train.py          median / linear / GBT models and their metrics
+  score.py          travel-time gap per trip and summary tables
   reference/        bundled zone CSVs
 tests/              synthetic-data tests
 ```

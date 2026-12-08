@@ -6,6 +6,8 @@ paths:
   raw: data/raw          # data/raw/<service>/<tlc file name>.parquet
   clean: data/clean      # partitioned by service / year / month
   results: results       # small outputs that are committed to git
+  models: models         # trained models and zone-pair statistics
+  scored: data/scored    # trips with predicted duration and travel-time gap
 
 services: [hvfhv, yellow]
 
@@ -24,7 +26,32 @@ cleaning:
   max_speed_mph: 80       # GPS or timestamp errors
   min_speed_mph: 1.0      # stuck meters; Midtown gridlock is still ~3-5 mph
 
+model:
+  name: gbt_local
+  # Pre-toll months to learn from. Trips on or after toll_start are always excluded.
+  train_months: ["2024-03"]
+  # Months to score. Training months are scored on their held-out days only.
+  score_months: ["2024-03", "2025-03"]
+  train_fraction: 0.1     # random share of pre-toll trips used for training
+  test_fraction: 0.2      # share of *days* held out for evaluation
+  min_group_trips: 5      # zone-pair medians need at least this many trips
+  gbt:
+    maxDepth: 6
+    maxIter: 50
+    stepSize: 0.1
+    subsamplingRate: 0.8
+    maxBins: 300          # must exceed the 263 zone categories
+  linear:
+    regParam: 0.001
+  tune: false             # true: TrainValidationSplit over tune_grid first
+  tune_fraction: 0.01
+  tune_grid:
+    maxDepth: [5, 7]
+    maxIter: [40, 80]
+
 spark:
   master: "local[*]"
   driver_memory: "6g"
   shuffle_partitions: 16
+  conf:
+    spark.ui.showConsoleProgress: false

@@ -39,9 +39,12 @@ def path_exists(spark: SparkSession, path: str) -> bool:
     return fs.exists(hadoop_path)
 
 
-def write_json(spark: SparkSession, path: str, payload: Any) -> None:
-    """Write a small JSON report locally or to S3."""
-    text = json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n"
+def models_path(cfg: dict, name: str) -> str:
+    return f"{cfg['paths']['models'].rstrip('/')}/{name}"
+
+
+def write_text(spark: SparkSession, path: str, text: str) -> None:
+    """Write a small text file (JSON, CSV) locally or to S3."""
     if is_remote(path):
         jvm = spark.sparkContext._jvm
         hadoop_path = jvm.org.apache.hadoop.fs.Path(path)
@@ -55,3 +58,18 @@ def write_json(spark: SparkSession, path: str, payload: Any) -> None:
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         with open(path, "w") as f:
             f.write(text)
+
+
+def read_text(spark: SparkSession, path: str) -> str:
+    if is_remote(path):
+        return "\n".join(spark.sparkContext.textFile(path).collect())
+    with open(path) as f:
+        return f.read()
+
+
+def write_json(spark: SparkSession, path: str, payload: Any) -> None:
+    write_text(spark, path, json.dumps(payload, indent=2, sort_keys=True, default=str) + "\n")
+
+
+def read_json(spark: SparkSession, path: str) -> Any:
+    return json.loads(read_text(spark, path))

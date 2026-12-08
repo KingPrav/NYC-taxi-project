@@ -25,3 +25,6 @@ __pycache__/
 # Credentials
 .env
 .aws/
+
+# Trained models (rebuilt from code; metrics live in results/)
+models/

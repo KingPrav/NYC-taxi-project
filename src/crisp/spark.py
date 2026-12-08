@@ -24,4 +24,6 @@ def get_spark(cfg: dict, app_name: str) -> SparkSession:
     )
     for key, value in (settings.get("conf") or {}).items():
         builder = builder.config(key, str(value))
-    return builder.getOrCreate()
+    spark = builder.getOrCreate()
+    spark.sparkContext.setLogLevel(settings.get("log_level", "WARN"))
+    return spark
