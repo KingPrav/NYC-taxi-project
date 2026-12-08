@@ -1,4 +1,4 @@
 model,service,post,did_log,did_pct,ci_low_pct,ci_high_pct,p_value,treated_pre_gap_pct,treated_post_gap_pct,control_pre_gap_pct,control_post_gap_pct,pre_days,post_days,treated_trips,control_trips,few_days_warning
-gbt_local,hvfhv,2025-03,-0.04454,-4.356,-5.672,-2.869,0.0,-0.103,-4.297,-0.613,-0.449,6,31,7749243,15765623,True
-gbt_local,yellow,2025-03,-0.034034,-3.346,-5.657,-1.089,0.0,-1.652,-3.468,-1.824,-0.301,6,31,3231265,1189481,True
-gbt_local,all,2025-03,-0.038619,-3.788,-5.296,-2.188,0.0,-0.516,-4.049,-0.683,-0.438,6,31,10980508,16955104,True
+gbt_local,hvfhv,2025-03,-0.041946,-4.108,-5.139,-2.965,0.0,3.516,-1.18,2.557,2.098,31,31,13455135,26606592,False
+gbt_local,yellow,2025-03,-0.015092,-1.498,-2.902,0.037,0.066,4.05,1.329,2.897,1.731,31,31,5289741,1899866,False
+gbt_local,all,2025-03,-0.035322,-3.471,-4.567,-2.255,0.0,3.657,-0.434,2.578,2.072,31,31,18744876,28506458,False

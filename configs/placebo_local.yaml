@@ -1,15 +1,16 @@
 # Placebo test: pretend the toll started one year early, on 5 January 2024.
-# Train on March 2023, score March 2024. There was no toll in either month, so the
-# difference-in-differences should be close to zero with a CI that includes zero.
-# A clearly non-zero result would mean the method finds effects that are not there
-# (model drift, seasonality, or the toll zone simply trending differently).
+# Same design as local.yaml shifted back a year: train on March 2022, score all of
+# March 2023 ("before") and March 2024 ("after"). There was no toll in either scored
+# month, so the difference-in-differences should be close to zero with a CI that
+# includes zero. A clearly non-zero result would mean the method finds effects that
+# are not there (model drift, seasonality, or the toll zone trending differently).
 extends: local.yaml
 
-months: ["2023-03", "2024-03"]
+months: ["2022-03", "2023-03", "2024-03"]
 
 model:
   name: placebo_local
-  train_months: ["2023-03"]
+  train_months: ["2022-03"]
   score_months: ["2023-03", "2024-03"]
 
 analysis:

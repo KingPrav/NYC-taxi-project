@@ -1,4 +1,4 @@
 model,service,post,did_log,did_pct,ci_low_pct,ci_high_pct,p_value,treated_pre_gap_pct,treated_post_gap_pct,control_pre_gap_pct,control_post_gap_pct,pre_days,post_days,treated_trips,control_trips,few_days_warning
-placebo_local,hvfhv,2024-03,0.022539,2.28,0.146,4.552,0.038,-1.176,3.516,0.14,2.557,12,31,9640958,18134597,True
-placebo_local,yellow,2024-03,0.027428,2.781,-0.01,5.442,0.052,-2.572,4.05,-0.972,2.897,12,31,3425081,1182498,True
-placebo_local,all,2024-03,0.026613,2.697,0.452,5.041,0.014,-1.533,3.657,0.07,2.578,12,31,13066039,19317095,True
+placebo_local,hvfhv,2024-03,0.010603,1.066,-0.053,2.22,0.058,4.222,7.737,1.084,3.391,31,31,14145545,25886131,False
+placebo_local,yellow,2024-03,0.018389,1.856,0.087,3.646,0.038,5.939,11.183,0.621,3.678,31,31,4969887,1708119,False
+placebo_local,all,2024-03,0.014328,1.443,0.238,2.659,0.022,4.657,8.64,1.054,3.408,31,31,19115432,27594250,False

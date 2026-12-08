@@ -1,5 +1,6 @@
-# Laptop development: one pre-toll month and the same month one year later,
-# so seasonality does not leak into the comparison.
+# Laptop development: the same calendar month in three years, so seasonality does
+# not leak into the comparison. The model learns "normal" from March 2023; March
+# 2024 (all days, never seen in training) is "before" and March 2025 is "after".
 env: local
 
 paths:
@@ -12,7 +13,7 @@ paths:
 services: [hvfhv, yellow]
 
 # A list of YYYY-MM months. "2023-01..2025-12" expands to a range.
-months: ["2024-03", "2025-03"]
+months: ["2023-03", "2024-03", "2025-03"]
 
 # Keep a random fraction of each raw file. Use 0.1 while writing code.
 sample_fraction: 1.0
@@ -29,8 +30,10 @@ cleaning:
 model:
   name: gbt_local
   # Pre-toll months to learn from. Trips on or after toll_start are always excluded.
-  train_months: ["2024-03"]
-  # Months to score. Training months are scored on their held-out days only.
+  # Train on the year before the "before" period: if the before months were also
+  # training months, only a handful of held-out days could serve as the baseline.
+  train_months: ["2023-03"]
+  # Months to score. Training months, if listed, are scored on held-out days only.
   score_months: ["2024-03", "2025-03"]
   train_fraction: 0.1     # random share of pre-toll trips used for training
   test_fraction: 0.2      # share of *days* held out for evaluation
