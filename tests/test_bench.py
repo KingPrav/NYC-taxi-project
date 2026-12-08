@@ -117,3 +117,109 @@ def test_summary_computes_speedup_efficiency_and_unit_cost():
 
 def test_summary_of_nothing_is_empty():
     assert bench.summarize([]).empty
+
+
+# ---------------------------------------------------------------- runner restarts
+
+class FakeSfn:
+    """Step Functions double: executions finish after `polls` status checks; any
+    call listed in `drop` raises a network error the first time it is made."""
+
+    def __init__(self, running=(), polls=2, final="SUCCEEDED", drop=()):
+        self.executions = {}
+        self.started = []
+        self.final, self.polls, self.drop = final, polls, set(drop)
+        for name in running:
+            self.executions[f"arn:{name}"] = {"name": name, "left": polls}
+
+    def _maybe_drop(self, call):
+        if call in self.drop:
+            self.drop.discard(call)
+            raise ConnectionError("Wi-Fi dropped")
+
+    def list_executions(self, stateMachineArn, statusFilter, nextToken=None):
+        self._maybe_drop("list")
+        return {"executions": [{"name": e["name"], "executionArn": arn}
+                               for arn, e in self.executions.items() if e["left"] > 0]}
+
+    def describe_execution(self, executionArn):
+        self._maybe_drop("describe")
+        e = self.executions[executionArn]
+        if e["left"] > 0:
+            e["left"] -= 1
+            return {"status": "RUNNING"}
+        return {"status": self.final}
+
+    def start_execution(self, stateMachineArn, name, input):
+        self.started.append(name)
+        self.executions[f"arn:{name}"] = {"name": name, "left": self.polls}
+        return {"executionArn": f"arn:{name}"}
+
+
+def run(sfn, cells, done=None):
+    clock = iter(dt.datetime(2026, 12, 10, 12, i) for i in range(100))
+    done = set() if done is None else done
+    bench.run_cells(sfn, "arn:sm", cells, done, poll_seconds=0, sleep=lambda s: None, now=lambda: next(clock))
+    return done
+
+
+def test_runner_starts_each_cell_once_and_skips_finished_ones():
+    sfn = FakeSfn()
+    done = run(sfn, [(1, 2), (1, 4), (6, 2)], done={"bench-1m-4w"})
+    assert [bench.label_of_execution(n) for n in sfn.started] == ["bench-1m-2w", "bench-6m-2w"]
+    assert done == {"bench-1m-2w", "bench-1m-4w", "bench-6m-2w"}
+
+
+def test_restarted_runner_waits_for_a_cell_still_running_instead_of_starting_it_again():
+    sfn = FakeSfn(running=["bench-6m-4w-20261210-090000"])
+    done = run(sfn, [(6, 4), (18, 2)])
+    assert [bench.label_of_execution(n) for n in sfn.started] == ["bench-18m-2w"]   # 6m-4w never restarted
+    assert "bench-6m-4w" in done
+
+
+def test_another_running_execution_is_waited_out_before_starting():
+    sfn = FakeSfn(running=["full-20261210-080000"])
+    run(sfn, [(1, 2)])
+    assert sfn.executions["arn:full-20261210-080000"]["left"] == 0   # finished before the new start
+    assert len(sfn.started) == 1
+
+
+def test_network_drops_while_polling_are_retried():
+    sfn = FakeSfn(drop={"list", "describe"})
+    assert run(sfn, [(1, 2)]) == {"bench-1m-2w"}
+    assert len(sfn.started) == 1
+
+
+def test_failed_cell_stops_the_grid():
+    sfn = FakeSfn(final="FAILED")
+    with pytest.raises(SystemExit, match="bench-1m-2w ended FAILED"):
+        run(sfn, [(1, 2), (6, 2)])
+    assert len(sfn.started) == 1
+
+
+def test_real_errors_are_not_retried():
+    calls = []
+
+    def expired():
+        calls.append(1)
+        raise PermissionError("ExpiredTokenException")
+
+    with pytest.raises(PermissionError):
+        bench.with_retries(expired, sleep=lambda s: None)
+    assert len(calls) == 1
+
+
+def test_retries_give_up_eventually():
+    waits = []
+
+    def down():
+        raise ConnectionError("offline")
+
+    with pytest.raises(ConnectionError):
+        bench.with_retries(down, attempts=4, sleep=waits.append)
+    assert waits == [15, 30, 60]
+
+
+def test_execution_names_map_back_to_labels():
+    assert bench.label_of_execution("bench-18m-4w-20261210-093015") == "bench-18m-4w"
+    assert bench.label_of_execution("bench-6m-2w-m52xlarge-20261210-093015") == "bench-6m-2w-m52xlarge"

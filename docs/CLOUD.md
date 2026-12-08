@@ -105,8 +105,11 @@ python -m crisp.bench report --bucket "$B"                     # -> results/scal
 
 Each grid cell is one execution with its own cluster: clean, train and score the N
 months ending December 2024 (`{"mode":"bench","months":N,"cluster":{"core_count":W}}`).
-Cells run one after another and the runner waits for each. It skips cells that already
-completed, so after a lab session expires just start it again. `--months 1 --cores 2`
+Cells run one after another and the runner waits for each. It is safe to restart at any
+time: it skips completed cells, waits for a cell that is still running instead of
+launching it twice, and retries status checks through network drops (up to ~40 min).
+If the lab session expires, the run in AWS carries on; start a new session, update the
+credentials and run the same command again. `--months 1 --cores 2`
 runs a single cell, a good first test.
 
 The report reads EMR's own step and cluster timelines (not wall-clock guesses) and

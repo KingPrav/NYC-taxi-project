@@ -4,8 +4,9 @@
     python -m crisp.bench report --bucket <bucket> [--since 2026-12-01]
 
 `run` starts one Step Functions execution per (months, workers) cell, one at a time
-(Learner Lab caps concurrent vCPUs), and skips cells that already have a completed
-cluster, so it can resume after the lab session expires. Each execution creates its
+(Learner Lab caps concurrent vCPUs). It is safe to restart: completed cells are
+skipped, a cell still running is waited for rather than started twice, and network
+drops are retried, so a flaky connection or an expired lab session costs nothing. Each execution creates its
 own transient cluster: clean, train and score the N months ending 2024-12.
 
 `report` reads EMR's own timeline for every bench cluster (tag crisp-run=bench-...),
@@ -210,31 +211,118 @@ def trips_from_quality(bucket: str, months: Iterable[str], region: Optional[str]
     return out
 
 
+# Network errors worth waiting out: a dropped Wi-Fi connection must not end the runner.
+TRANSIENT_CODES = {"ThrottlingException", "Throttling", "ServiceUnavailable", "InternalServerError", "RequestTimeout"}
+
+
+def is_transient(err: Exception) -> bool:
+    """True for network drops and AWS throttling; False for real errors such as an
+    expired Learner Lab session (ExpiredTokenException), which retrying cannot fix."""
+    try:
+        from botocore.exceptions import BotoCoreError, ClientError
+    except ImportError:  # tests run without boto3
+        return isinstance(err, (ConnectionError, TimeoutError))
+    if isinstance(err, ClientError):
+        return err.response.get("Error", {}).get("Code") in TRANSIENT_CODES
+    return isinstance(err, (BotoCoreError, ConnectionError, TimeoutError))
+
+
+def with_retries(call, *, attempts: int = 12, base_seconds: float = 15.0, max_seconds: float = 300.0, sleep=time.sleep):
+    """Run call(), retrying transient failures with capped exponential backoff
+    (15 s, 30 s, ... up to 5 min; about 40 minutes in total before giving up)."""
+    for attempt in range(attempts):
+        try:
+            return call()
+        except Exception as err:  # noqa: BLE001 - filtered by is_transient
+            if not is_transient(err) or attempt == attempts - 1:
+                raise
+            wait = min(base_seconds * 2 ** attempt, max_seconds)
+            print(f"[retry] {type(err).__name__}: {err}; trying again in {wait:.0f}s")
+            sleep(wait)
+
+
+def label_of_execution(name: str) -> str:
+    """Execution names are <label>-<YYYYmmdd-HHMMSS>; strip the timestamp."""
+    return re.sub(r"-\d{8}-\d{6}$", "", name)
+
+
+def running_executions(sfn, state_machine: str, sleep=time.sleep) -> List[Dict]:
+    out, token = [], None
+    while True:
+        kwargs = {"stateMachineArn": state_machine, "statusFilter": "RUNNING"}
+        if token:
+            kwargs["nextToken"] = token
+        page = with_retries(lambda: sfn.list_executions(**kwargs), sleep=sleep)
+        out += page.get("executions", [])
+        token = page.get("nextToken")
+        if not token:
+            return out
+
+
+def wait_for(sfn, arn: str, poll_seconds: int, sleep=time.sleep) -> str:
+    while True:
+        status = with_retries(lambda: sfn.describe_execution(executionArn=arn)["status"], sleep=sleep)
+        if status != "RUNNING":
+            return status
+        sleep(poll_seconds)
+
+
+def run_cells(sfn, state_machine: str, cells: List[tuple], done: set, poll_seconds: int = 60,
+              sleep=time.sleep, now=dt.datetime.utcnow) -> None:
+    """Run (months, cores) cells one at a time.
+
+    Safe to restart at any point: completed cells are skipped, and a cell whose
+    execution is still running (the runner lost its connection) is waited for, not
+    started again. Any other running execution is also waited out first, so two
+    clusters never run at once (Learner Lab caps concurrent vCPUs).
+    """
+    for n, w in cells:
+        label = run_label(n, w)
+        if label in done:
+            print(f"[skip] {label}: already completed")
+            continue
+
+        arn = None
+        for execution in running_executions(sfn, state_machine, sleep):
+            if label_of_execution(execution["name"]) == label:
+                arn = execution["executionArn"]
+                print(f"[resume] {label}: already running, waiting for {arn}")
+            else:
+                print(f"[wait] {execution['name']} is running; one cluster at a time")
+                wait_for(sfn, execution["executionArn"], poll_seconds, sleep)
+
+        if arn is None:
+            payload = {"mode": "bench", "months": n, "cluster": {"core_count": w}}
+            name = f"{label}-{now():%Y%m%d-%H%M%S}"
+            # Not retried blindly: a start that reached AWS before the connection
+            # dropped would otherwise launch a second cluster. A unique name per
+            # attempt plus the RUNNING check above covers a restart instead.
+            arn = sfn.start_execution(stateMachineArn=state_machine, name=name, input=json.dumps(payload))["executionArn"]
+            print(f"[start] {label}: {arn}")
+
+        started = time.time()
+        status = wait_for(sfn, arn, poll_seconds, sleep)
+        print(f"[{status.lower()}] {label} after {(time.time() - started) / 60:.1f} min")
+        if status != "SUCCEEDED":
+            raise SystemExit(f"{label} ended {status}; fix it and re-run (completed cells are skipped)")
+        done.add(label)
+
+
 def run_grid(state_machine: str, months: List[int], cores: List[int], since: dt.datetime,
              region: Optional[str] = None, poll_seconds: int = 60) -> None:
     import boto3
+    from botocore.config import Config
 
-    sfn = boto3.client("stepfunctions", region_name=region)
-    done = {r["label"] for r in collect(since, region) if r["completed"]}
-    for n in months:
-        for w in cores:
-            label = run_label(n, w)
-            if label in done:
-                print(f"[skip] {label}: already completed")
-                continue
-            payload = {"mode": "bench", "months": n, "cluster": {"core_count": w}}
-            name = f"{label}-{dt.datetime.utcnow():%Y%m%d-%H%M%S}"
-            arn = sfn.start_execution(stateMachineArn=state_machine, name=name, input=json.dumps(payload))["executionArn"]
-            print(f"[start] {label}: {arn}")
-            started = time.time()
-            while True:
-                status = sfn.describe_execution(executionArn=arn)["status"]
-                if status != "RUNNING":
-                    break
-                time.sleep(poll_seconds)
-            print(f"[{status.lower()}] {label} after {(time.time() - started) / 60:.1f} min")
-            if status != "SUCCEEDED":
-                raise SystemExit(f"{label} ended {status}; fix it and re-run (completed cells are skipped)")
+    sfn = boto3.client("stepfunctions", region_name=region, config=Config(retries={"mode": "adaptive", "max_attempts": 10}))
+    done = {r["label"] for r in with_retries(lambda: collect(since, region)) if r["completed"]}
+    cells = [(n, w) for n in months for w in cores]
+    try:
+        run_cells(sfn, state_machine, cells, done, poll_seconds)
+    except Exception as err:  # noqa: BLE001
+        if "ExpiredToken" in str(err) or "ExpiredToken" in type(err).__name__:
+            raise SystemExit("Learner Lab credentials expired. Start a new session, update ~/.aws/credentials "
+                             "and run the same command again: finished and running cells are picked up.")
+        raise
 
 
 # ---------------------------------------------------------------- CLI
