@@ -18,6 +18,9 @@ resource "aws_lambda_function" "ingest" {
   environment {
     variables = {
       BUCKET = aws_s3_bucket.data.id
+      # Default EMR size; a run can override it with {"cluster": {...}}.
+      EMR_CORE_COUNT    = tostring(var.emr_core_count)
+      EMR_INSTANCE_TYPE = var.emr_instance_type
     }
   }
 }

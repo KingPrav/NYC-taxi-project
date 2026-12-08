@@ -9,7 +9,7 @@ direction before the next one. Cloud spending starts only in Phase 4.
 | 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | Done |
 | 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | Done |
 | 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | **Built, ready to deploy** |
-| 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | Planned |
+| 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | **Built, ready to run** |
 | 6. Results | Zone-level effects (causal forest, optional), choropleth maps, final report figures | Laptop | Planned |
 
 ## Phase 1 decisions to review
@@ -103,3 +103,23 @@ direction before the next one. Cloud spending starts only in Phase 4.
 8. **Cloud design matches the revised local one:** train on 2023 (3% sample), before =
    all of 2024, after = all of 2025; placebo trains on 2023 H1, before = 2023 H2,
    after = 2024 with the event on 5 January 2024.
+
+## Phase 5 decisions to review
+
+1. **The workload is the real pipeline**, not a synthetic benchmark: clean, train and
+   score the N months ending December 2024 (all pre-toll, so training uses them all),
+   for N = 1, 6, 18 and 2 vs 4 core m5.xlarge workers. Six runs, about $4–5 in total.
+2. **One fresh cluster per run**, so no run benefits from another's cache, and every
+   run pays (and reports) its own startup time.
+3. **Timings come from EMR**, not from the laptop: step start/end and cluster
+   creation/termination from the EMR API, found through the `crisp-run` tag. Cost is
+   node-hours × on-demand EC2 + EMR rates, from cluster creation to termination.
+4. **Metrics:** minutes per job, speedup and parallel efficiency (2 → 4 workers at the
+   same data size), minutes per month of data (data scaling), throughput of the clean
+   job and cost per million trips.
+5. **Cluster size is a per-run input**, checked by the Plan Lambda (1–6 core nodes,
+   m5.xlarge or m5.2xlarge), so a typo cannot launch a cluster that breaks the budget.
+6. **The runner is resumable.** It starts cells one at a time (Learner Lab caps
+   concurrent vCPUs) and skips completed ones, so an expired lab session costs nothing.
+7. **EMR Serverless is not built**: Learner Lab does not list it as supported. If
+   Account B allows it, it is a small addition (same zip and entry point).

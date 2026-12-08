@@ -8,6 +8,11 @@ plan    Decide which TLC files to fetch and which EMR steps to run. Called first
               look at the last few months, fetch any TLC has published that S3 lacks,
               then clean just those, re-score 2024-01..newest and re-run the DiD.
           "jobs": [...] limits a full run to some of clean/train/score/did.
+          {"mode": "bench", "months": 6, "cluster": {"core_count": 4}}
+              Phase 5 scaling run: clean, train and score the N months ending
+              2024-12 (all pre-toll) under model name bench_<N>m_<W>w.
+          "cluster": {"core_count": 2, "instance_type": "m5.xlarge"} sizes the EMR
+          cluster for any mode (defaults come from the Lambda's environment).
 ingest  Stream one TLC file into s3://<bucket>/raw/<service>/<file>.
           {"service": "hvfhv", "month": "2025-03"}
         Skips files already in S3 with the right size, so re-running is cheap.
@@ -33,6 +38,11 @@ SERVICES = ["hvfhv", "yellow"]
 JOBS = ["clean", "train", "score", "did"]
 HEADERS = {"User-Agent": "crisp-course-project-downloader"}
 FIRST_SCORED_MONTH = "2024-01"   # start of the "before" period in configs/emr.yaml
+BENCH_LAST_MONTH = "2024-12"     # bench windows end here: pre-toll, so train uses every month
+MAX_BENCH_MONTHS = 24
+# Learner Lab caps concurrent vCPUs, and these are the types the cost table knows.
+INSTANCE_TYPES = {"m5.xlarge", "m5.2xlarge"}
+MAX_CORE_NODES = 6
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 _s3 = None
@@ -138,10 +148,39 @@ def spark_step(job: str, config: str, overrides: List[str]) -> Dict:
     return {"name": f"{job} ({config.replace('.yaml', '')})", "args": args}
 
 
+def previous_month(month: str) -> str:
+    year, mon = int(month[:4]), int(month[5:7])
+    return f"{year - 1}-12" if mon == 1 else f"{year}-{mon - 1:02d}"
+
+
+def bench_window(n: int) -> List[str]:
+    """The n months ending BENCH_LAST_MONTH, oldest first."""
+    if not 1 <= n <= MAX_BENCH_MONTHS:
+        raise ValueError(f"bench months must be 1..{MAX_BENCH_MONTHS}, got {n}")
+    months = [BENCH_LAST_MONTH]
+    while len(months) < n:
+        months.append(previous_month(months[-1]))
+    return sorted(months)
+
+
+def cluster_settings(event: Dict) -> Dict:
+    """EMR size for this run: event["cluster"] over the Lambda's environment defaults."""
+    requested = event.get("cluster") or {}
+    core = int(requested.get("core_count", os.environ.get("EMR_CORE_COUNT", 2)))
+    instance_type = requested.get("instance_type", os.environ.get("EMR_INSTANCE_TYPE", "m5.xlarge"))
+    if not 1 <= core <= MAX_CORE_NODES:
+        raise ValueError(f"core_count must be 1..{MAX_CORE_NODES}, got {core}")
+    if instance_type not in INSTANCE_TYPES:
+        raise ValueError(f"instance_type must be one of {sorted(INSTANCE_TYPES)}, got {instance_type!r}")
+    return {"core_count": core, "instance_type": instance_type}
+
+
 def plan(event: Dict, today: Optional[dt.date] = None) -> Dict:
     mode = event.get("mode", "full")
     services = event.get("services") or SERVICES
     services_arg = f"services=[{','.join(services)}]"
+    cluster = cluster_settings(event)
+    label = mode
 
     if mode == "full":
         months = expand_months(event.get("months") or ["2023-01..2025-12"])
@@ -175,10 +214,25 @@ def plan(event: Dict, today: Optional[dt.date] = None) -> Dict:
                 spark_step("score", "emr.yaml", [scored]),
                 spark_step("did", "emr.yaml", [scored]),
             ]
+    elif mode == "bench":
+        n = int(event.get("months", 1))
+        months = bench_window(n)
+        label = f"bench-{n}m-{cluster['core_count']}w"
+        if cluster["instance_type"] != "m5.xlarge":
+            label += "-" + cluster["instance_type"].replace(".", "")
+        window = f"[{','.join(months)}]"
+        model = [f"model.name={label.replace('-', '_')}", f"model.train_months={window}", f"model.score_months={window}"]
+        items = [{"service": s, "month": m} for m in months for s in services]
+        steps = [
+            spark_step("clean", "emr.yaml", [f"months={window}", services_arg]),
+            spark_step("train", "emr.yaml", model),
+            spark_step("score", "emr.yaml", model),
+        ]
     else:
-        raise ValueError(f"mode must be full or auto, got {mode!r}")
+        raise ValueError(f"mode must be full, auto or bench, got {mode!r}")
 
-    return {"mode": mode, "items": items, "steps": steps, "run_emr": bool(steps)}
+    cluster["label"] = label
+    return {"mode": mode, "items": items, "steps": steps, "run_emr": bool(steps), "cluster": cluster}
 
 
 def ingest(event: Dict) -> Dict:

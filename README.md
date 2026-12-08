@@ -106,7 +106,8 @@ and after the event; its confidence intervals resample whole days.
 The same jobs run on a transient EMR cluster, orchestrated by Step Functions, with the
 clean table in Iceberg (Glue catalog) and ingestion by Lambda. Terraform in
 `infra/terraform/` builds it in a Learner Lab account. See [docs/CLOUD.md](docs/CLOUD.md)
-for deployment, run commands and cost.
+for deployment, run commands and cost, and for the Phase 5 scaling experiments
+(`python -m crisp.bench`).
 
 ## Tests
 
@@ -140,6 +141,7 @@ src/crisp/
   conformal.py      split-conformal 80% prediction intervals
   score.py          travel-time gap per trip, day-level cells, summary tables
   did.py            difference-in-differences with day-clustered bootstrap
+  bench.py          Phase 5: run the EMR scaling grid, report time and cost
   reference/        bundled zone CSVs
 tests/              synthetic-data tests
 ```

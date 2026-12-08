@@ -24,7 +24,7 @@ locals {
         Type       = "Task"
         Resource   = "arn:aws:states:::lambda:invoke"
         Parameters = { FunctionName = aws_lambda_function.ingest.arn, "Payload.$" = "$" }
-        ResultSelector = { "items.$" = "$.Payload.items", "steps.$" = "$.Payload.steps", "run_emr.$" = "$.Payload.run_emr" }
+        ResultSelector = { "items.$" = "$.Payload.items", "steps.$" = "$.Payload.steps", "run_emr.$" = "$.Payload.run_emr", "cluster.$" = "$.Payload.cluster" }
         ResultPath = "$.plan"
         Retry      = local.lambda_retry
         Next       = "Ingest"
@@ -67,7 +67,7 @@ locals {
         Type     = "Task"
         Resource = "arn:aws:states:::elasticmapreduce:createCluster.sync"
         Parameters = {
-          Name                  = "${local.prefix}-pipeline"
+          "Name.$"              = "States.Format('${local.prefix}-{}', $.plan.cluster.label)"
           ReleaseLabel          = var.emr_release
           Applications          = [{ Name = "Spark" }]
           ServiceRole           = var.emr_service_role
@@ -87,11 +87,16 @@ locals {
             KeepJobFlowAliveWhenNoSteps = true
             Ec2SubnetId                 = data.aws_subnets.emr.ids[0]
             InstanceGroups = [
-              { Name = "primary", InstanceRole = "MASTER", InstanceType = var.emr_instance_type, InstanceCount = 1 },
-              { Name = "core", InstanceRole = "CORE", InstanceType = var.emr_instance_type, InstanceCount = var.emr_core_count },
+              { Name = "primary", InstanceRole = "MASTER", "InstanceType.$" = "$.plan.cluster.instance_type", InstanceCount = 1 },
+              { Name = "core", InstanceRole = "CORE", "InstanceType.$" = "$.plan.cluster.instance_type", "InstanceCount.$" = "$.plan.cluster.core_count" },
             ]
           }
-          Tags = [{ Key = "project", Value = "crisp" }, { Key = "owner", Value = var.name }]
+          # crisp-run lets scripts/bench.py find each run's cluster for the cost report.
+          Tags = [
+            { Key = "project", Value = "crisp" },
+            { Key = "owner", Value = var.name },
+            { Key = "crisp-run", "Value.$" = "$.plan.cluster.label" },
+          ]
         }
         ResultSelector = { "ClusterId.$" = "$.ClusterId" }
         ResultPath     = "$.cluster"

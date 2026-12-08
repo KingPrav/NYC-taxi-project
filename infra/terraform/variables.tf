@@ -43,12 +43,13 @@ variable "emr_release" {
 }
 
 variable "emr_instance_type" {
-  type    = string
-  default = "m5.xlarge"
+  description = "Default EMR instance type (m5.xlarge or m5.2xlarge; the Plan Lambda checks)."
+  type        = string
+  default     = "m5.xlarge"
 }
 
 variable "emr_core_count" {
-  description = "Core (worker) nodes. Phase 5 varies this; 2 keeps a full run near $1/hour."
+  description = "Default core (worker) nodes; a run can override it. 2 keeps a run near $0.72/hour."
   type        = number
   default     = 2
 }

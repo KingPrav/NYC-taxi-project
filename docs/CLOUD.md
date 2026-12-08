@@ -76,6 +76,42 @@ in S3 are never downloaded twice.
 TLC has published that S3 lacks, cleans only those, re-scores 2024-01 through the newest
 month and re-runs the DiD. With nothing new, it stops before creating a cluster.
 
+### Cluster size
+
+Any run can pick its own cluster: add `"cluster": {"core_count": 4}` (1–6 core nodes)
+or `"instance_type": "m5.2xlarge"` to the input. Without it the Terraform defaults
+(`emr_core_count`, `emr_instance_type`) apply. Each cluster is tagged `crisp-run` with
+the run's label (`full`, `auto`, `bench-6m-4w`, ...).
+
+## Scaling experiments (Phase 5, Account B)
+
+Deploy the same Terraform in Account B with `name = "as"`. Then, from the repo root,
+with that account's credentials and `pip install -e ".[cloud]"`:
+
+```bash
+cd infra/terraform && SM=$(terraform output -raw state_machine_arn) B=$(terraform output -raw bucket) && cd ../..
+python -m crisp.bench run    --state-machine "$SM"            # 1, 6, 18 months x 2, 4 workers
+python -m crisp.bench report --bucket "$B"                     # -> results/scaling/
+```
+
+Each grid cell is one execution with its own cluster: clean, train and score the N
+months ending December 2024 (`{"mode":"bench","months":N,"cluster":{"core_count":W}}`).
+Cells run one after another and the runner waits for each. It skips cells that already
+completed, so after a lab session expires just start it again. `--months 1 --cores 2`
+runs a single cell, a good first test.
+
+The report reads EMR's own step and cluster timelines (not wall-clock guesses) and
+writes `bench_runs.csv` and `bench_summary.md`: minutes per job, cluster startup,
+speedup and parallel efficiency from 2 to 4 workers, throughput, cost per run and per
+million trips.
+
+Expected cost of the whole grid: about 15 node-hours, **$4–5**. The 18-month cells
+are the long ones (roughly 1.5 h on 2 workers).
+
+EMR Serverless was the planned comparison, "if allowed". Learner Lab does not list it
+among its supported services, so it is not built. If Account B turns out to allow
+it, the same `run_job.py` and `crisp.zip` can be submitted as a Serverless job run.
+
 ## Cost estimate (us-east-1 on-demand)
 
 | Item | Rate | Full run |
@@ -86,6 +122,7 @@ month and re-runs the DiD. With nothing new, it stops before creating a cluster.
 | Step Functions, Glue catalog, EventBridge | free tier | ~$0 |
 
 A smoke run costs about $0.30. Re-running the model only (no clean) is about $1.
+The Phase 5 grid in Account B adds about $4–5.
 
 ## Tear down
 

@@ -75,7 +75,7 @@ def test_auto_plan_with_nothing_new_skips_emr(lam, monkeypatch):
     monkeypatch.setattr(lam, "s3_size", lambda key: 1)
     monkeypatch.setattr(lam, "source_size", lambda url: 1)
     out = lam.plan({"mode": "auto"}, today=dt.date(2026, 12, 8))
-    assert out == {"mode": "auto", "items": [], "steps": [], "run_emr": False}
+    assert (out["items"], out["steps"], out["run_emr"]) == ([], [], False)
 
 
 def test_unknown_jobs_are_rejected(lam):
