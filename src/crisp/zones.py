@@ -16,7 +16,7 @@ from typing import Dict, FrozenSet, Tuple
 
 
 def _read_csv(name: str):
-    text = resources.files("crisp").joinpath("reference", name).read_text()
+    text = resources.files("crisp").joinpath("reference").joinpath(name).read_text()
     return list(csv.DictReader(io.StringIO(text)))
 
 
