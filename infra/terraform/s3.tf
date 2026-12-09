@@ -95,10 +95,18 @@ resource "aws_s3_object" "config_main" {
   content_type = "text/yaml"
 }
 
-resource "aws_s3_object" "config_placebo" {
+# Variants (emr_placebo.yaml, emr_smoke.yaml, ...) extend emr.yaml and need no
+# template values; every configs/emr_*.yaml is uploaded next to it.
+resource "aws_s3_object" "config_variant" {
+  for_each     = fileset("${local.repo_root}/configs", "emr_*.yaml")
   bucket       = terraform_data.bucket.output
-  key          = "code/configs/emr_placebo.yaml"
-  source       = "${local.repo_root}/configs/emr_placebo.yaml"
-  etag         = filemd5("${local.repo_root}/configs/emr_placebo.yaml")
+  key          = "code/configs/${each.value}"
+  source       = "${local.repo_root}/configs/${each.value}"
+  etag         = filemd5("${local.repo_root}/configs/${each.value}")
   content_type = "text/yaml"
+}
+
+moved {
+  from = aws_s3_object.config_placebo
+  to   = aws_s3_object.config_variant["emr_placebo.yaml"]
 }

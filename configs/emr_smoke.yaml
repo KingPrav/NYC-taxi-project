@@ -1,0 +1,14 @@
+# Stage 2 smoke test on EMR: train, score and DiD on the two months the stage 1 smoke
+# run cleaned, to prove the model jobs work in the cloud before the full run.
+# Not the analysis design: March 2024 is both the training month and the "before"
+# month (scored on its held-out days only), like the first laptop version.
+#   {"mode":"full","months":["2024-03","2025-03"],"jobs":["train","score","did"],"config":"emr_smoke.yaml"}
+extends: emr.yaml
+
+months: ["2024-03", "2025-03"]
+
+model:
+  name: smoke_emr
+  train_months: ["2024-03"]
+  score_months: ["2024-03", "2025-03"]
+  train_fraction: 0.1     # same as local.yaml, so metrics are comparable to the laptop's

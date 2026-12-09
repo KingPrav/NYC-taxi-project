@@ -127,3 +127,18 @@ def test_emr_entry_point_only_runs_crisp_jobs():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     assert module.ALLOWED == {f"crisp.{j}" for j in ["clean", "train", "score", "did"]}
+
+
+def test_full_run_can_use_another_uploaded_config(lam):
+    out = lam.plan({"mode": "full", "months": ["2024-03", "2025-03"], "jobs": ["train", "score", "did"],
+                    "config": "emr_smoke.yaml"})
+    assert [s["name"] for s in out["steps"]] == ["train (emr_smoke)", "score (emr_smoke)", "did (emr_smoke)"]
+    assert "s3://crisp-test-bucket/code/configs/emr_smoke.yaml" in out["steps"][0]["args"]
+    cfg = load_config(str(ROOT / "configs/emr_smoke.yaml"))
+    assert cfg["model"]["name"] == "smoke_emr" and cfg["paths"]["clean_table"].startswith("glue.")
+
+
+@pytest.mark.parametrize("bad", ["../secrets.yaml", "local.yaml", "emr.yaml; rm -rf /"])
+def test_only_uploaded_emr_configs_are_accepted(lam, bad):
+    with pytest.raises(ValueError):
+        lam.plan({"mode": "full", "months": ["2024-03"], "config": bad})

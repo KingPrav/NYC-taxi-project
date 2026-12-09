@@ -8,6 +8,7 @@ plan    Decide which TLC files to fetch and which EMR steps to run. Called first
               look at the last few months, fetch any TLC has published that S3 lacks,
               then clean just those, re-score 2024-01..newest and re-run the DiD.
           "jobs": [...] limits a full run to some of clean/train/score/did.
+          "config": "emr_smoke.yaml" runs a full run with another uploaded config.
           {"mode": "bench", "months": 6, "cluster": {"core_count": 4}}
               Phase 5 scaling run: clean, train and score the N months ending
               2024-12 (all pre-toll) under model name bench_<N>m_<W>w.
@@ -183,6 +184,9 @@ def plan(event: Dict, today: Optional[dt.date] = None) -> Dict:
     label = mode
 
     if mode == "full":
+        config = event.get("config", "emr.yaml")
+        if not re.match(r"^emr[a-z0-9_]*\.yaml$", config):
+            raise ValueError(f"config must be one of the uploaded emr*.yaml files, got {config!r}")
         months = expand_months(event.get("months") or ["2023-01..2025-12"])
         jobs = event.get("jobs") or JOBS
         unknown = set(jobs) - set(JOBS)
@@ -194,7 +198,7 @@ def plan(event: Dict, today: Optional[dt.date] = None) -> Dict:
             if job not in jobs:
                 continue
             overrides = [f"months=[{','.join(months)}]", services_arg] if job == "clean" else []
-            steps.append(spark_step(job, "emr.yaml", overrides))
+            steps.append(spark_step(job, config, overrides))
         if event.get("placebo"):
             steps += [spark_step(job, "emr_placebo.yaml", []) for job in JOBS[1:] if job in jobs]
     elif mode == "auto":
