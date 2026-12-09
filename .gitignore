@@ -33,3 +33,6 @@ models/
 dist/
 infra/terraform/build/
 tfplan
+
+# Full-scale zone x hour gap tables (tens of MB): kept in S3 and locally, not in git
+results/gaps/*_emr_zone_hour.csv*

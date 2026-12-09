@@ -8,7 +8,7 @@ direction before the next one. Cloud spending starts only in Phase 4.
 | 1. Data foundation | Repo layout, config, TLC downloader, cleaning job with named rules, CRZ toll labels, per-month data-quality reports, tests | Laptop | Done |
 | 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | Done |
 | 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | Done |
-| 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | **Built, ready to deploy** |
+| 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | Done |
 | 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | **Built, ready to run** |
 | 6. Results | Zone-level effects (causal forest, optional), choropleth maps, final report figures | Laptop | Planned |
 
@@ -123,3 +123,23 @@ direction before the next one. Cloud spending starts only in Phase 4.
    concurrent vCPUs) and skips completed ones, so an expired lab session costs nothing.
 7. **EMR Serverless is not built**: Learner Lab does not list it as supported. If
    Account B allows it, it is a small addition (same zip and entry point).
+
+## Phase 4 results (cloud run, Account A)
+
+- **Data:** 72 TLC files (2023–2025), 843.8M trips read, 803.9M kept (95.3%), cleaned into
+  the Iceberg table in 61 cluster-minutes. Yellow-taxi refund rows (negative fares) rose
+  from ~2% to ~9.5% of records during 2025; they are dropped, the original trips kept.
+- **Model** (train 2023, 93 held-out test days): GBT R²(log) 0.860, RMSE 5.57 min,
+  MAPE 20.5%, 26% below the median baseline; 80% intervals cover 80.0%.
+- **DiD, full year 2025 vs 2024** (370 / 361 days): all trips −1.90% [−2.44, −1.39],
+  Uber/Lyft −2.10% [−2.59, −1.62], yellow −1.93% [−2.52, −1.37].
+- **Monthly DiD against pooled 2024 is confounded by seasonality.** The placebo shows the
+  same monthly shape in 2024 with no toll (−5% in January to +5% in December), so those
+  month-by-month numbers mostly reflect season, not the toll.
+- **Same-month DiD (each 2025 month vs the same month of 2024), point estimates:**
+  Uber/Lyft −3.6% to −4.0% in January–April, −1% to −2.4% in May–October, about 0 in
+  November–December; mean −2.2%. The placebo on the same basis (July–December 2024 vs
+  2023) averages −0.2% for Uber/Lyft and +1.0% for yellow, inside the ±2% target.
+- **Next (Phase 6):** same-month DiD with bootstrap CIs as the headline estimator. The
+  scored cells are 0.7 GB in S3, so it runs as a short did-only EMR job, not on the laptop.
+- **Cost:** about $3.70 for all of Phase 4 (six clusters, smoke runs included).

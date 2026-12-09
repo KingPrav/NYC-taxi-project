@@ -1,0 +1,91 @@
+{
+  "gbt_feature_importance": {
+    "baseline_log": 0.46580652830471525,
+    "company_idx": 0.011265418796048903,
+    "do_zone": 0.10020050048145199,
+    "dow": 0.0441189003993802,
+    "hour": 0.08743056643674184,
+    "log_miles": 0.18988598951630506,
+    "pair_med_log": 0.012778404857409493,
+    "pu_zone": 0.08851369120794733
+  },
+  "gbt_params": {
+    "maxBins": 300,
+    "maxDepth": 6,
+    "maxIter": 50,
+    "stepSize": 0.1,
+    "subsamplingRate": 0.8
+  },
+  "gbt_rmse_min_vs_median_pct": 36.05,
+  "metrics": {
+    "gbt": {
+      "fit_seconds": 154.4,
+      "mae_log": 0.18546765209319244,
+      "mae_min": 3.32785534808033,
+      "mape_pct": 19.918107336091843,
+      "n": 453727,
+      "r2_log": 0.8685799199418668,
+      "r2_min": 0.8311331701011375,
+      "rmse_log": 0.2445069329425535,
+      "rmse_min": 5.19835264486172,
+      "train_r2_log": 0.8790355366993158
+    },
+    "linear": {
+      "fit_seconds": 15.3,
+      "mae_log": 0.2111393337359732,
+      "mae_min": 3.842709889448212,
+      "mape_pct": 22.856180207225034,
+      "n": 453727,
+      "r2_log": 0.8386570050567226,
+      "r2_min": 0.7896462471874093,
+      "rmse_log": 0.2709164470618129,
+      "rmse_min": 5.801879367258437
+    },
+    "median": {
+      "mae_log": 0.28587472975550265,
+      "mae_min": 5.225605308635183,
+      "mape_pct": 35.79447894471627,
+      "n": 453727,
+      "r2_log": 0.662224542545062,
+      "r2_min": 0.587075809208856,
+      "rmse_log": 0.39198943292940364,
+      "rmse_min": 8.128842812291332
+    }
+  },
+  "model": "smoke_emr",
+  "prediction_interval": {
+    "hvfhv": {
+      "faster": 0.0904,
+      "inside": 0.8025,
+      "mean_width_min": 10.2475,
+      "slower": 0.1071
+    },
+    "overall": {
+      "faster": 0.0903,
+      "inside": 0.8012,
+      "mean_width_min": 10.0997,
+      "slower": 0.1085
+    },
+    "target_coverage": 0.8,
+    "yellow": {
+      "faster": 0.0896,
+      "inside": 0.7932,
+      "mean_width_min": 9.1959,
+      "slower": 0.1172
+    }
+  },
+  "seconds": 266.0,
+  "test_days": [
+    "2024-03-03",
+    "2024-03-16",
+    "2024-03-18",
+    "2024-03-24",
+    "2024-03-27",
+    "2024-03-29"
+  ],
+  "train_fraction": 0.1,
+  "train_months": [
+    "2024-03"
+  ],
+  "train_trips": 1799869
+}

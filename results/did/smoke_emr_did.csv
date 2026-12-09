@@ -1,0 +1,4 @@
+model,service,post,did_log,did_pct,ci_low_pct,ci_high_pct,p_value,treated_pre_gap_pct,treated_post_gap_pct,control_pre_gap_pct,control_post_gap_pct,pre_days,post_days,treated_trips,control_trips,few_days_warning
+smoke_emr,hvfhv,2025-03,-0.043844,-4.29,-5.618,-2.66,0.0,-0.119,-4.307,-0.554,-0.453,6,31,7749243,15765623,True
+smoke_emr,yellow,2025-03,-0.031822,-3.132,-5.403,-0.849,0.002,-1.812,-3.463,-2.214,-0.749,6,31,3231265,1189481,True
+smoke_emr,all,2025-03,-0.037423,-3.673,-5.132,-2.027,0.0,-0.571,-4.054,-0.65,-0.475,6,31,10980508,16955104,True

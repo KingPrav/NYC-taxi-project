@@ -1,0 +1,34 @@
+{
+  "cleaning_rules": {
+    "max_duration_min": 180,
+    "max_speed_mph": 80,
+    "min_speed_mph": 1.0
+  },
+  "dropped_by_rule": {
+    "bad_zone": 50213,
+    "negative_fare": 36858,
+    "nonpositive_distance": 102583,
+    "nonpositive_time": 1918,
+    "outside_month": 31,
+    "too_fast": 1343,
+    "too_long": 2865,
+    "too_slow": 7576
+  },
+  "labels": {
+    "median_duration_min": 13.3667,
+    "median_speed_mph": 9.0,
+    "share_crz_trip": 0.7389,
+    "share_fee_charged": 0.0,
+    "share_post_toll": 0.0,
+    "share_within_crz": 0.4107,
+    "trips": 3151371
+  },
+  "month": "2023-11",
+  "pct_kept": 94.36,
+  "rows_dropped": 188344,
+  "rows_kept": 3151371,
+  "rows_raw": 3339715,
+  "sample_fraction": 1.0,
+  "seconds": 19.3,
+  "service": "yellow"
+}
