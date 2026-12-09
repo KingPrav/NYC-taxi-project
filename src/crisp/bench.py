@@ -158,8 +158,12 @@ def to_markdown(df: pd.DataFrame) -> str:
                 cells.append("")
             elif c == "trips":
                 cells.append(f"{int(v):,}")
+            elif c == "cost_usd":
+                cells.append(f"${v:.2f}")
+            elif c == "usd_per_million_trips":
+                cells.append(f"${v:.4f}")
             elif isinstance(v, float):
-                cells.append(f"{v:.2f}" if c not in ("cost_usd",) else f"${v:.2f}")
+                cells.append(f"{v:.2f}")
             else:
                 cells.append(str(v))
         lines.append("| " + " | ".join(cells) + " |")
