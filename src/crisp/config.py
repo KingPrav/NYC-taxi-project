@@ -76,7 +76,7 @@ def _check_month(month: str) -> None:
 
 
 def _read_config_text(path: str) -> str:
-    """Local file, or s3://bucket/key for EMR steps (boto3 is on every EMR node)."""
+    """Local file, or s3://bucket/key for EMR steps (boto3 comes from emr/bootstrap.sh)."""
     if path.startswith("s3://"):
         import boto3
 
