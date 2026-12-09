@@ -32,3 +32,4 @@ models/
 # Build output (scripts/package.sh) and Lambda zips
 dist/
 infra/terraform/build/
+tfplan

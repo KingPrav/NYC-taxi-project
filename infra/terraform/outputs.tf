@@ -1,5 +1,5 @@
 output "bucket" {
-  value = aws_s3_bucket.data.id
+  value = terraform_data.bucket.output
 }
 
 output "glue_database" {

@@ -4,14 +4,27 @@
 #   models/ scored/ results/     Spark job outputs
 #   code/                        crisp.zip, run_job.py, bootstrap.sh, configs/
 #   logs/emr/                    EMR step logs
-resource "aws_s3_bucket" "data" {
-  bucket = local.bucket
-  # `terraform destroy` at the end of the course empties the bucket too.
-  force_destroy = true
+#
+# The bucket itself is created with the AWS CLI, not aws_s3_bucket: Learner Lab's
+# organization policy denies s3:GetBucketObjectLockConfiguration, which the AWS
+# provider reads on every refresh of an aws_s3_bucket, so that resource cannot work
+# there. Everything on the bucket (access block, encryption, lifecycle, objects) is
+# still managed by Terraform below. `terraform destroy` empties and deletes it.
+resource "terraform_data" "bucket" {
+  input = local.bucket
+
+  provisioner "local-exec" {
+    command = "aws s3api head-bucket --bucket ${self.input} 2>/dev/null || aws s3api create-bucket --bucket ${self.input} --region ${var.region} ${var.region == "us-east-1" ? "" : "--create-bucket-configuration LocationConstraint=${var.region}"}"
+  }
+
+  provisioner "local-exec" {
+    when    = destroy
+    command = "aws s3 rb s3://${self.input} --force"
+  }
 }
 
 resource "aws_s3_bucket_public_access_block" "data" {
-  bucket                  = aws_s3_bucket.data.id
+  bucket                  = terraform_data.bucket.output
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -19,7 +32,7 @@ resource "aws_s3_bucket_public_access_block" "data" {
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -28,7 +41,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "data" {
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "data" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   rule {
     id     = "expire-logs"
     status = "Enabled"
@@ -52,28 +65,28 @@ resource "aws_s3_bucket_lifecycle_configuration" "data" {
 # ---- code the EMR steps run (build dist/crisp.zip with scripts/package.sh first)
 
 resource "aws_s3_object" "package" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   key    = "code/crisp.zip"
   source = "${local.repo_root}/dist/crisp.zip"
   etag   = filemd5("${local.repo_root}/dist/crisp.zip")
 }
 
 resource "aws_s3_object" "run_job" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   key    = "code/run_job.py"
   source = "${local.repo_root}/emr/run_job.py"
   etag   = filemd5("${local.repo_root}/emr/run_job.py")
 }
 
 resource "aws_s3_object" "bootstrap" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   key    = "code/bootstrap.sh"
   source = "${local.repo_root}/emr/bootstrap.sh"
   etag   = filemd5("${local.repo_root}/emr/bootstrap.sh")
 }
 
 resource "aws_s3_object" "config_main" {
-  bucket = aws_s3_bucket.data.id
+  bucket = terraform_data.bucket.output
   key    = "code/configs/emr.yaml"
   content = templatefile("${local.repo_root}/configs/emr.yaml", {
     bucket        = local.bucket
@@ -83,7 +96,7 @@ resource "aws_s3_object" "config_main" {
 }
 
 resource "aws_s3_object" "config_placebo" {
-  bucket       = aws_s3_bucket.data.id
+  bucket       = terraform_data.bucket.output
   key          = "code/configs/emr_placebo.yaml"
   source       = "${local.repo_root}/configs/emr_placebo.yaml"
   etag         = filemd5("${local.repo_root}/configs/emr_placebo.yaml")
