@@ -1,0 +1,12 @@
+[start] bench-1m-2w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-1m-2w-20261209-135601
+[succeeded] bench-1m-2w after 19.0 min
+[start] bench-1m-4w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-1m-4w-20261209-141503
+[succeeded] bench-1m-4w after 16.0 min
+[start] bench-6m-2w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-6m-2w-20261209-143106
+[succeeded] bench-6m-2w after 30.1 min
+[start] bench-6m-4w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-6m-4w-20261209-150110
+[succeeded] bench-6m-4w after 24.1 min
+[start] bench-12m-2w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-12m-2w-20261209-152513
+[succeeded] bench-12m-2w after 53.1 min
+[start] bench-12m-4w: arn:aws:states:us-east-1:323809762618:execution:crisp-pe-pipeline:bench-12m-4w-20261209-161820
+[succeeded] bench-12m-4w after 40.1 min
