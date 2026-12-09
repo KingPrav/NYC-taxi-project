@@ -149,8 +149,8 @@ def test_train_and_score_recover_the_toll_effect(spark, model_cfg):
     days_2024 = {str(r[0]) for r in cells.where("year = 2024").select("pickup_date").distinct().collect()}
     assert days_2024 == set(summary["test_days"])
 
-    result = did.run(spark, model_cfg).set_index("service")
-    row = result.loc["hvfhv"]
+    result = did.run(spark, model_cfg)
+    row = result[result["basis"] == "pooled_pre"].set_index("service").loc["hvfhv"]
     assert -13 < row["did_pct"] < -7
     assert row["ci_high_pct"] < 0        # the effect is clearly not zero
     assert row["ci_low_pct"] < row["did_pct"] < row["ci_high_pct"]
@@ -162,6 +162,7 @@ def test_did_finds_nothing_when_there_is_no_effect(spark, cfg, tmp_path):
     world = build_world(spark, cfg, tmp_path, toll_effect=1.0, test_fraction=0.5)
     train.run(spark, world)
     score.run(spark, world)
-    row = did.run(spark, world).set_index("service").loc["hvfhv"]
+    result = did.run(spark, world)
+    row = result[result["basis"] == "pooled_pre"].set_index("service").loc["hvfhv"]
     assert abs(row["did_pct"]) < 2.5
     assert row["ci_low_pct"] < 0 < row["ci_high_pct"]

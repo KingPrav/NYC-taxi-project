@@ -140,6 +140,21 @@ direction before the next one. Cloud spending starts only in Phase 4.
   Uber/Lyft −3.6% to −4.0% in January–April, −1% to −2.4% in May–October, about 0 in
   November–December; mean −2.2%. The placebo on the same basis (July–December 2024 vs
   2023) averages −0.2% for Uber/Lyft and +1.0% for yellow, inside the ±2% target.
-- **Next (Phase 6):** same-month DiD with bootstrap CIs as the headline estimator. The
-  scored cells are 0.7 GB in S3, so it runs as a short did-only EMR job, not on the laptop.
+- **Phase 6** made same-month DiD with bootstrap CIs the headline estimator (below).
 - **Cost:** about $3.70 for all of Phase 4 (six clusters, smoke runs included).
+
+## Phase 6 decisions to review
+
+1. **Headline = same-month DiD**: each 2025 month vs the same month of 2024, averaged
+   with equal weight per month. Pooled-pre rows stay in the CSV (`basis` column) to show
+   the seasonal confound.
+2. **The DiD job also saves the day table** (`<model>_days.csv`, ~0.2 MB). Re-estimating
+   or plotting needs no cluster: `python -m crisp.did --config ... --days <file>`.
+3. **Figures run on the laptop** from `results/` (`python -m crisp.figures`, extra
+   `[figures]`: matplotlib + pyshp). Zone maps use the TLC shapefile read with pyshp,
+   avoiding the geopandas stack.
+4. **The causal forest is not built.** The zone maps cover "where"; per-zone causal
+   estimates would need intervals we cannot defend in the time left.
+
+Results: [RESULTS.md](RESULTS.md). Same-month DiD, all trips −2.02% [−2.51, −1.57];
+placebo +0.41% [−0.36, +1.16].

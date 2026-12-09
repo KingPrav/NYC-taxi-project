@@ -7,7 +7,8 @@ have taken without the toll. The gap between that prediction and the real durati
 checked with difference-in-differences and a placebo year, is the toll's effect.
 
 Built with PySpark 3.5 so the same code runs on a laptop and on Amazon EMR.
-The build plan, phase by phase, is in [docs/PHASES.md](docs/PHASES.md).
+The build plan, phase by phase, is in [docs/PHASES.md](docs/PHASES.md); the findings are in
+[docs/RESULTS.md](docs/RESULTS.md).
 
 ## Data
 
@@ -142,6 +143,7 @@ src/crisp/
   score.py          travel-time gap per trip, day-level cells, summary tables
   did.py            difference-in-differences with day-clustered bootstrap
   bench.py          Phase 5: run the EMR scaling grid, report time and cost
+  figures.py        report figures and zone maps from results/ (laptop, no Spark)
   reference/        bundled zone CSVs
 tests/              synthetic-data tests
 ```
