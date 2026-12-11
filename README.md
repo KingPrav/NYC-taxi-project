@@ -87,6 +87,9 @@ A config can start with `extends: other.yaml` and list only what differs.
   service, month, period and toll status, and by pickup zone and hour, plus the share of
   trips faster than their 80% prediction interval (about 10% when nothing changed).
 - `results/did/<name>_did.csv`: DiD estimate, 95% CI, p-value, and the four group gaps.
+- `results/figures/`: report figures and zone maps (`python -m crisp.figures`).
+- `results/screenshots/`: Spark History Server views (apps, jobs, stages, executors)
+  of the main EMR run.
 
 ### How the model works
 

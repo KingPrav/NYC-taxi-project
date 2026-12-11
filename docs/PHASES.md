@@ -9,8 +9,8 @@ direction before the next one. Cloud spending starts only in Phase 4.
 | 2. Counterfactual model | Pre-toll training set (10% sample, split by day), median baseline, linear fixed-effects baseline, GBTRegressor; RMSE / MAE / R²; scoring 2025 trips into a travel-time gap | Laptop (1 month) | Done |
 | 3. Causal checks | 2023→2024 placebo test, event-study difference-in-differences with bootstrap CIs, conformal 80% prediction intervals | Laptop | Done |
 | 4. Cloud pipeline | Terraform: S3 + Iceberg, Glue catalog, ingestion Lambda + EventBridge, Step Functions, EMR; full 2023–2025 run in Account A | AWS Account A | Done |
-| 5. Scaling and cost | 1 / 6 / 18 months × 2 and 4 workers; EMR vs EMR Serverless if allowed; cost per run | AWS Account B | **Built, ready to run** |
-| 6. Results | Zone-level effects (causal forest, optional), choropleth maps, final report figures | Laptop | Planned |
+| 5. Scaling and cost | 1 / 6 / 12 months × 2 and 4 workers on EMR; runtime, speedup and cost per run ([bench_summary.md](../results/scaling/bench_summary.md)) | AWS Account A | Done |
+| 6. Results | Same-month DiD headline, zone maps, final report figures ([RESULTS.md](RESULTS.md)) | Laptop + EMR (DiD only) | Done |
 
 ## Phase 1 decisions to review
 
